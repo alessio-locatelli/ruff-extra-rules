@@ -6,6 +6,10 @@ Notes start at 0.0.50. Earlier tags shipped without them.
 
 ## [Unreleased]
 
+### Fixed
+
+- `unused-pytriage` (TR8) no longer reports a used `# pytriage` suppression as unused when an earlier run without `unused-pytriage` checked the same unchanged file.
+
 ## [0.9.1] - 2026-12-25
 
 ### Changed

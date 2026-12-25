@@ -55,6 +55,10 @@ def _merge_check_results(*results: CheckResult) -> CheckResult:
     return merged
 
 
+def _tracks_suppression_usages(checks: Sequence[ASTCheck]) -> bool:
+    return any(isinstance(check, UnusedPytriageCheck) for check in checks)
+
+
 _FIX_LOCK_TIMEOUT_SECONDS = 30.0
 _FIX_LOCK_POLL_INTERVAL_SECONDS = 0.05
 
@@ -308,7 +312,9 @@ class CheckOrchestrator:
 
         cached_violations: CheckResult | None = None
         if cacheable_checks:
-            cached_violations = self._get_cached_violations(filepath, hook_name)
+            cached_violations = self._get_cached_violations(
+                filepath, hook_name, requires_suppression_usages=_tracks_suppression_usages(checks)
+            )
 
         if cached_violations is not None and (not self.fix_mode or not cached_violations):
             if not always_rerun_checks:
@@ -406,7 +412,12 @@ class CheckOrchestrator:
             cacheable_usages = tuple(
                 usage for usage in violations.suppression_usages if usage.check_id in cacheable_ids
             )
-            self._cache_violations(filepath, hook_name, CheckResult(cacheable_violations, cacheable_usages))
+            self._cache_violations(
+                filepath,
+                hook_name,
+                CheckResult(cacheable_violations, cacheable_usages),
+                suppression_usages_tracked=_tracks_suppression_usages(checks),
+            )
 
         return _merge_check_results(violations, extra_result) if extra_result else violations
 
@@ -478,12 +489,14 @@ class CheckOrchestrator:
         python_version = f"{sys.version_info.major}.{sys.version_info.minor}"
         return f"{tree_hash}|{python_version}"
 
-    def _get_cached_violations(self, filepath: Path, hook_name: str) -> CheckResult | None:
+    def _get_cached_violations(
+        self, filepath: Path, hook_name: str, *, requires_suppression_usages: bool
+    ) -> CheckResult | None:
         try:
             cached = self.cache.get_cached_result(filepath, hook_name)
             if cached is None:
                 return None
-            if "suppression_usages" not in cached:
+            if requires_suppression_usages and "suppression_usages" not in cached:
                 return None
 
             violations = [
@@ -512,34 +525,33 @@ class CheckOrchestrator:
         else:
             return CheckResult(violations, suppression_usages)
 
-    def _cache_violations(self, filepath: Path, hook_name: str, check_result: CheckResult) -> None:
+    def _cache_violations(
+        self, filepath: Path, hook_name: str, check_result: CheckResult, *, suppression_usages_tracked: bool
+    ) -> None:
         try:
-            serialized = [
-                {
-                    "check_id": v.check_id,
-                    "error_code": v.error_code,
-                    "line": v.line,
-                    "col": v.col,
-                    "message": v.message,
-                    "fixable": v.fixable,
-                }
-                for v in check_result
-            ]
-            self.cache.set_cached_result(
-                filepath,
-                hook_name,
-                {
-                    "violations": serialized,
-                    "suppression_usages": [
-                        {
-                            "check_id": usage.check_id,
-                            "error_code": usage.error_code,
-                            "line": usage.line,
-                        }
-                        for usage in check_result.suppression_usages
-                    ],
-                },
-            )
+            cache_entry: dict[str, object] = {
+                "violations": [
+                    {
+                        "check_id": v.check_id,
+                        "error_code": v.error_code,
+                        "line": v.line,
+                        "col": v.col,
+                        "message": v.message,
+                        "fixable": v.fixable,
+                    }
+                    for v in check_result
+                ]
+            }
+            if suppression_usages_tracked:
+                cache_entry["suppression_usages"] = [
+                    {
+                        "check_id": usage.check_id,
+                        "error_code": usage.error_code,
+                        "line": usage.line,
+                    }
+                    for usage in check_result.suppression_usages
+                ]
+            self.cache.set_cached_result(filepath, hook_name, cache_entry)
         except (TypeError, ValueError) as error:
             logger.warning("Cache serialization failed: %s", repr(error))
 
