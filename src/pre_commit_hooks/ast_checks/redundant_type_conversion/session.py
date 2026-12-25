@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger("ast_checks")
 
-type Redundancy = tuple[str, int, int, str]
+type Redundancy = tuple[int, int, str]
 
 
 def _cache_context(root: Path) -> bytes:

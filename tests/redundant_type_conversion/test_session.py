@@ -546,7 +546,7 @@ def test_forget_direct_input_evicts_all_tracking_state_for_the_uri(tmp_path: Pat
     session._open_versions[uri] = 1
     session._direct_input_digests[uri] = b"digest"
     session._last_reconciled_digests[uri] = b"digest"
-    session._cached_redundancies[(uri, "strict")] = (b"digest", [("str", 1, 4, "str")])
+    session._cached_redundancies[(uri, "strict")] = (b"digest", [(1, 4, "str")])
     other_uri = (tmp_path / "kept.py").resolve().as_uri()
     session._cached_redundancies[(other_uri, "strict")] = (b"digest", [])
 
@@ -595,7 +595,7 @@ def test_record_direct_input_ignores_a_file_outside_root(tmp_path: Path) -> None
 def test_cached_redundancies_require_matching_source_within_a_persistent_root(tmp_path: Path) -> None:
     session = _session_with_stub_client(_StubLSPClient(), keep_open=True, root=tmp_path)
     filepath = tmp_path / "module.py"
-    redundancies = [("str", 1, 4, "str")]
+    redundancies = [(1, 4, "str")]
 
     session.cache_redundancies(filepath, "value = str(name)\n", "strict", redundancies)
 
@@ -609,7 +609,7 @@ def test_cached_redundancies_are_invalidated_when_ty_configuration_changes(tmp_p
     config.write_text('[tool.ty]\npython-version = "3.14"\n')
     session = _session_with_stub_client(_StubLSPClient(), keep_open=True, root=tmp_path)
     filepath = tmp_path / "module.py"
-    session.cache_redundancies(filepath, "value = str(name)\n", "strict", [("str", 1, 4, "str")])
+    session.cache_redundancies(filepath, "value = str(name)\n", "strict", [(1, 4, "str")])
 
     config.write_text('[tool.ty]\npython-version = "3.15"\n')
 
@@ -623,8 +623,8 @@ def test_reconcile_direct_inputs_invalidates_dirty_redundancies(tmp_path: Path) 
     dependent_uri = dependent.resolve().as_uri()
     session, client = _session_with_dirty_uris(tmp_path, [dependent_uri])
     session._open_versions[dependent_uri] = 1
-    session.cache_redundancies(dependent, "value = str(name)\n", "strict", [("str", 1, 8, "str")])
-    session.cache_redundancies(unaffected, "value = str(name)\n", "strict", [("str", 1, 8, "str")])
+    session.cache_redundancies(dependent, "value = str(name)\n", "strict", [(1, 8, "str")])
+    session.cache_redundancies(unaffected, "value = str(name)\n", "strict", [(1, 8, "str")])
     assert client.notify_hook is not None
     client.notify_hook("unrelated", {})
 
