@@ -6,6 +6,8 @@ Notes start at 0.0.50. Earlier tags shipped without them.
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-25
+
 ### Changed
 
 - `redundant-type-conversion` at `aggressive` level suggests `x.copy()` when it reports `list(x)`, `dict(x)`, `set(x)`, or `bytearray(x)` and `x` already has that type. The message explains that the conversion only makes a shallow copy: use `x` directly if no copy is needed, or `x.copy()` to state that one is intended.
