@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 import re
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
@@ -17,14 +18,12 @@ from pre_commit_hooks.ast_checks._base import (
 )
 from pre_commit_hooks.ast_checks._options import EnumOption
 
-from .analysis import decide_candidates
+from .analysis import RedundantConversion, decide_candidates
 from .candidates import find_candidates
-from .confidence import ConfidenceLevel, eligible_constructors, is_exact_match
+from .confidence import MUTABLE_CONSTRUCTORS, ConfidenceLevel, eligible_constructors, is_exact_match
 from .session import get_session, peek_session, record_direct_input_if_session_active
 
 if TYPE_CHECKING:
-    import ast
-
     from pre_commit_hooks.ast_checks._options import CheckOption
 
 IGNORE_PATTERN = ignore_pattern_for("TR6")
@@ -39,16 +38,36 @@ def _cache_key(level: ConfidenceLevel, *, collect_suppression_usage: bool) -> st
     return f"v3:{level.name}:{'tracking' if collect_suppression_usage else 'normal'}"
 
 
-def _format_message(constructor: str, argument_type: str) -> str:
-    if is_exact_match(argument_type, constructor):
+_SHARED_VALUE_TYPES = (ast.Name, ast.Attribute, ast.Subscript)
+
+_FASTER_COPY_CONSTRUCTORS = frozenset({"list", "dict", "bytearray"})
+
+_SUPPRESSION_HINT = f"Or add '# pytriage: {ERROR_CODE}' to suppress."
+
+
+def _format_message(conversion: RedundantConversion, source: str) -> str:
+    constructor = conversion.candidate.constructor
+    argument_type = conversion.argument_type
+    if not is_exact_match(argument_type, constructor):
+        return (
+            f"Redundant `{constructor}(...)` conversion: `ty` sees no difference with or without this wrap here, "
+            f"though the argument's own type is `{argument_type}`, not `{constructor}` -- verify before removing. "
+            f"{_SUPPRESSION_HINT}"
+        )
+    argument = conversion.candidate.arg
+    if constructor not in MUTABLE_CONSTRUCTORS or not isinstance(argument, _SHARED_VALUE_TYPES):
         return (
             f"Redundant `{constructor}(...)` conversion: the argument is already `{argument_type}`, so "
-            f"wrapping it in `{constructor}()` has no effect. Or add '# pytriage: {ERROR_CODE}' to suppress."
+            f"wrapping it in `{constructor}()` has no effect. {_SUPPRESSION_HINT}"
         )
+    receiver = ast.get_source_segment(source, argument)
+    rationale = (
+        "it states the intent and runs faster" if constructor in _FASTER_COPY_CONSTRUCTORS else "it states the intent"
+    )
     return (
-        f"Redundant `{constructor}(...)` conversion: `ty` sees no difference with or without this wrap here, "
-        f"though the argument's own type is `{argument_type}`, not `{constructor}` -- verify before removing. "
-        f"Or add '# pytriage: {ERROR_CODE}' to suppress."
+        f"Redundant `{constructor}(...)` conversion: `{receiver}` is already `{argument_type}`, so "
+        f"`{constructor}({receiver})` only makes a shallow copy. If you don't need a copy, use `{receiver}` directly. "
+        f"If you do, use `{receiver}.copy()`: {rationale}. {_SUPPRESSION_HINT}"
     )
 
 
@@ -133,12 +152,12 @@ class RedundantTypeConversionCheck(BaseCheck):
             redundant = decide_candidates(
                 session, filepath, candidates, source, level=self._level, ignored_lines=analysis_ignored_lines
             )
-            redundancies = [(item.candidate.constructor, item.line, item.col, item.argument_type) for item in redundant]
+            redundancies = [(item.line, item.col, _format_message(item, source)) for item in redundant]
             session.cache_redundancies(filepath, source, cache_key, redundancies)
 
         violations = []
         suppression_usages = []
-        for constructor, line, col, argument_type in redundancies:
+        for line, col, message in redundancies:
             if line in ignored_lines:
                 if collect_suppression_usage:
                     usage = find_suppression_usage(comments, format_suppressed, self.check_id, self.error_code, (line,))
@@ -151,7 +170,7 @@ class RedundantTypeConversionCheck(BaseCheck):
                     error_code=ERROR_CODE,
                     line=line,
                     col=col,
-                    message=_format_message(constructor, argument_type),
+                    message=message,
                     fixable=False,
                 )
             )

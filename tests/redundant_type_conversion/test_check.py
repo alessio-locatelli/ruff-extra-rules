@@ -173,6 +173,81 @@ def test_check_hedges_the_message_for_a_non_exact_aggressive_match(monkeypatch: 
     assert "pytriage: TR6" in message
 
 
+def _copy_hint(constructor: str, receiver: str, argument_type: str, rationale: str) -> str:
+    return (
+        f"Redundant `{constructor}(...)` conversion: `{receiver}` is already `{argument_type}`, so "
+        f"`{constructor}({receiver})` only makes a shallow copy. If you don't need a copy, use `{receiver}` directly. "
+        f"If you do, use `{receiver}.copy()`: {rationale}. Or add '# pytriage: TR6' to suppress."
+    )
+
+
+def _no_effect(constructor: str, argument_type: str) -> str:
+    return (
+        f"Redundant `{constructor}(...)` conversion: the argument is already `{argument_type}`, so "
+        f"wrapping it in `{constructor}()` has no effect. Or add '# pytriage: TR6' to suppress."
+    )
+
+
+_FASTER = "it states the intent and runs faster"
+
+
+@pytest.mark.parametrize(
+    ("constructor", "argument", "hover", "expected"),
+    [
+        ("list", "items", "list[int]", _copy_hint("list", "items", "list[int]", _FASTER)),
+        ("dict", "self.config", "dict[str, int]", _copy_hint("dict", "self.config", "dict[str, int]", _FASTER)),
+        ("bytearray", 'buffers["raw"]', "bytearray", _copy_hint("bytearray", 'buffers["raw"]', "bytearray", _FASTER)),
+        ("set", "tags", "set[str]", _copy_hint("set", "tags", "set[str]", "it states the intent")),
+        (
+            "list",
+            "values",
+            "list[int] | list[str]",
+            _copy_hint("list", "values", "list[int] | list[str]", _FASTER),
+        ),
+        ("list", "[1, 2]", "list[int]", _no_effect("list", "list[int]")),
+        ("dict", "{key: 1 for key in keys}", "dict[str, int]", _no_effect("dict", "dict[str, int]")),
+        ("tuple", "pair", "tuple[int, int]", _no_effect("tuple", "tuple[int, int]")),
+        (
+            "list",
+            "values",
+            "Sequence[int]",
+            (
+                "Redundant `list(...)` conversion: `ty` sees no difference with or without this wrap here, though "
+                "the argument's own type is `Sequence[int]`, not `list` -- verify before removing. "
+                "Or add '# pytriage: TR6' to suppress."
+            ),
+        ),
+    ],
+    ids=[
+        "list-name",
+        "dict-attribute",
+        "bytearray-subscript",
+        "set-name",
+        "list-union",
+        "list-literal",
+        "dict-comprehension",
+        "tuple-name",
+        "list-non-exact",
+    ],
+)
+def test_check_suggests_copy_only_for_a_copy_of_an_existing_mutable_value(
+    monkeypatch: pytest.MonkeyPatch, constructor: str, argument: str, hover: str, expected: str
+) -> None:
+    source = f"y = {constructor}({argument})\n"
+    hover_char = len(f"y = {constructor}({argument}") - 1
+    session = FakeSession(
+        diagnostics_by_content={source: frozenset(), f"y = {argument}\n": frozenset()},
+        hover_by_position={(0, hover_char): hover},
+    )
+    _patch_session(monkeypatch, session)
+
+    violations = RedundantTypeConversionCheck(level=ConfidenceLevel.AGGRESSIVE).check(
+        Path("test.py"), ast.parse(source), source
+    )
+
+    assert [violation.message for violation in violations] == [expected]
+
+
 def test_check_honors_pytriage_inline_ignore(monkeypatch: pytest.MonkeyPatch) -> None:
     source = "y = str(x)  # pytriage: TR6\n"
     session = FakeSession(diagnostics_by_content={}, hover_by_position={})
@@ -221,8 +296,12 @@ def test_tracking_check_does_not_reuse_normal_analysis_cache(
     ) -> list[SimpleNamespace]:
         ignored_lines_seen.append(ignored_lines)
         return [
-            SimpleNamespace(candidate=SimpleNamespace(constructor="str"), line=1, col=4, argument_type="str"),
-            SimpleNamespace(candidate=SimpleNamespace(constructor="int"), line=2, col=4, argument_type="int"),
+            SimpleNamespace(
+                candidate=SimpleNamespace(constructor="str", arg=ast.Name("x")), line=1, col=4, argument_type="str"
+            ),
+            SimpleNamespace(
+                candidate=SimpleNamespace(constructor="int", arg=ast.Name("value")), line=2, col=4, argument_type="int"
+            ),
         ]
 
     monkeypatch.setattr(tri006_module, "decide_candidates", decide)
@@ -260,9 +339,9 @@ def test_tracking_check_handles_cached_format_suppressed_redundancies(monkeypatc
     source = "y = str(x)  # pytriage: TR6\n# fmt: off\nz = int(a)\n# fmt: on\nw = bool(value)\n"
     session = FakeSession(diagnostics_by_content={}, hover_by_position={})
     redundancies = [
-        ("str", 1, 8, "str"),
-        ("int", 3, 8, "int"),
-        ("bool", 5, 8, "bool"),
+        (1, 8, "str"),
+        (3, 8, "int"),
+        (5, 8, "bool"),
     ]
     filepath = Path("test.py")
     session.cache_redundancies(
