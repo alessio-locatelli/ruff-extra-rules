@@ -1231,7 +1231,9 @@ def test_get_cached_violations_ignores_corrupted_cache_entry(
     orchestrator = CheckOrchestrator(checks=[MeaninglessVarsCheck()])
     orchestrator.cache.set_cached_result(filepath, orchestrator.cache.hook_name, {"violations": [{}]})
 
-    cached_violations = orchestrator._get_cached_violations(filepath, orchestrator.cache.hook_name)
+    cached_violations = orchestrator._get_cached_violations(
+        filepath, orchestrator.cache.hook_name, requires_suppression_usages=False
+    )
     assert cached_violations is None
 
 

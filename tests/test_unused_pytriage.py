@@ -252,7 +252,16 @@ def test_unused_pytriage_reports_at_the_final_location_after_other_fixes(
     assert ":5:18: TR8:" in capsys.readouterr().err
 
 
-def test_unused_pytriage_uses_cached_suppression_usage(git_worktree: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    "second_select",
+    [
+        pytest.param({"meaningless-vars", "unused-pytriage"}, id="audit"),
+        pytest.param({"meaningless-vars"}, id="plain"),
+    ],
+)
+def test_unused_pytriage_uses_cached_suppression_usage(
+    git_worktree: Path, monkeypatch: pytest.MonkeyPatch, second_select: set[str]
+) -> None:
     filepath = git_worktree / "module.py"
     filepath.write_text("def example():\n    result = get_result()  # pytriage: TR1\n    return result\n")
     cache_dir = git_worktree / "cache"
@@ -266,10 +275,23 @@ def test_unused_pytriage_uses_cached_suppression_usage(git_worktree: Path, monke
         raise AssertionError("meaningless-vars should be served from its cache")
 
     monkeypatch.setattr(MeaninglessVarsCheck, "_check", fail_if_called)
-    second = CheckOrchestrator(
-        checks=load_checks(select={"meaningless-vars", "unused-pytriage"}, check_args=check_args), cache_dir=cache_dir
-    )
+    second = CheckOrchestrator(checks=load_checks(select=second_select, check_args=check_args), cache_dir=cache_dir)
     assert second.process_files([str(filepath)]) == {}
+
+
+def test_unused_pytriage_ignores_a_cache_entry_written_without_the_audit(git_worktree: Path) -> None:
+    filepath = git_worktree / "module.py"
+    filepath.write_text("def get_rows():  # pytriage: TR4\n    for row in ():\n        yield row\n")
+    cache_dir = git_worktree / "cache"
+
+    CheckOrchestrator(checks=load_checks(select={"validate-function-name"}), cache_dir=cache_dir).process_files(
+        [str(filepath)]
+    )
+    violations = CheckOrchestrator(
+        checks=load_checks(select={"validate-function-name", "unused-pytriage"}), cache_dir=cache_dir
+    ).process_files([str(filepath)])
+
+    assert violations == {}
 
 
 def test_unused_pytriage_supports_checks_with_a_default_tracking_hook(git_worktree: Path) -> None:
@@ -349,7 +371,9 @@ def test_unused_pytriage_rerun_retains_always_rerun_suppression_context(git_work
     filepath.write_text("x = 1  # pytriage: TR99\n")
     cache_dir = git_worktree / "cache"
     cacheable_check = cast("ASTCheck", _make_cacheable_rerun_check(violation_line=None, suppression_usage_line=None))
-    CheckOrchestrator(checks=[cacheable_check], cache_dir=cache_dir).process_files([str(filepath)])
+    CheckOrchestrator(checks=[cacheable_check, UnusedPytriageCheck()], cache_dir=cache_dir).process_files(
+        [str(filepath)]
+    )
     audit = _make_recording_rerun_audit(report_with_usages=True)
 
     violations = CheckOrchestrator(
@@ -375,7 +399,9 @@ def test_unused_pytriage_rerun_discards_stale_cached_usage_after_always_fix(
     filepath.write_text("x = 1  # pytriage: TR97\nbad = 1\n")
     cache_dir = git_worktree / "cache"
     cacheable_check = cast("ASTCheck", _make_cacheable_rerun_check(violation_line=2, suppression_usage_line=1))
-    CheckOrchestrator(checks=[cacheable_check], cache_dir=cache_dir).process_files([str(filepath)])
+    CheckOrchestrator(checks=[cacheable_check, UnusedPytriageCheck()], cache_dir=cache_dir).process_files(
+        [str(filepath)]
+    )
     audit = _make_recording_rerun_audit(report_with_usages=False)
 
     violations = CheckOrchestrator(
