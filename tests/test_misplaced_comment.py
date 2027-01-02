@@ -290,6 +290,21 @@ def test_check_and_fix_detect_comment_on_cr_only_source(tmp_path: Path) -> None:
     assert test_file.read_bytes() == b"foo(\r    bar,  # comment\r)\r"
 
 
+@pytest.mark.parametrize(("length", "outcome"), [(75, FixOutcome.APPLIED), (76, FixOutcome.DECLINED)])
+def test_fix_preserves_multiline_string(tmp_path: Path, length: int, outcome: FixOutcome) -> None:
+    comment = "# " + "x" * length
+    expression = 'text = (\n    """first\nsecond"""'
+    source = f"{expression}\n)  {comment}\n"
+    filepath = _write_module_source(tmp_path, source)
+    tree = ast.parse(source)
+    check = MisplacedCommentCheck()
+    violations = check.check(filepath, tree, source)
+
+    assert check.fix(filepath, violations, source, tree).outcomes == (outcome,)
+    expected = source if outcome is FixOutcome.DECLINED else f"{expression}  {comment}\n)\n"
+    assert filepath.read_text() == expected
+
+
 def test_fix_write_failure_reports_failed_outcome(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     source = "result = func(\n    arg\n)  # Comment here\n"
 
