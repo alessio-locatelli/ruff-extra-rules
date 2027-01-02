@@ -179,10 +179,19 @@ def find_regressions(report: BenchmarkReport, baseline: Baseline) -> list[Regres
     return regressions
 
 
-def _write_summary(regressions: list[Regression]) -> None:
-    summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
-    if summary_path is None:
+def _append_github_file(variable: str, content: str) -> None:
+    path = os.environ.get(variable)
+    if path is None:
         return
+    try:
+        with Path(path).open("a") as stream:
+            stream.write(content + "\n")
+    except OSError as error:
+        message = f"{path}: could not write benchmark results; set {variable} to a writable file."
+        raise OSError(message) from error
+
+
+def _write_summary(regressions: list[Regression]) -> None:
     lines = ["## Performance benchmark review", ""]
     if not regressions:
         lines.append("No regression candidates exceeded the review threshold.")
@@ -199,12 +208,7 @@ def _write_summary(regressions: list[Regression]) -> None:
             f"| {regression.name} | {regression.baseline_seconds:.3f}s | {regression.current_seconds:.3f}s |"
             for regression in regressions
         )
-    try:
-        with Path(summary_path).open("a") as summary_file:
-            summary_file.write("\n".join(lines) + "\n")
-    except OSError as error:
-        message = f"{summary_path}: could not write the benchmark summary; set GITHUB_STEP_SUMMARY to a writable file."
-        raise OSError(message) from error
+    _append_github_file("GITHUB_STEP_SUMMARY", "\n".join(lines))
 
 
 def main() -> int:
@@ -217,6 +221,7 @@ def main() -> int:
         baseline = _load_baseline(arguments.baseline)
         regressions = find_regressions(report, baseline)
         _write_summary(regressions)
+        _append_github_file("GITHUB_OUTPUT", f"review_required={json.dumps(bool(regressions))}")
     except (OSError, ValueError) as error:
         parser.error(str(error))
     for regression in regressions:

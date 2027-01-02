@@ -32,6 +32,8 @@ uv run python -m benchmarks.regression benchmark-results.json benchmarks/baselin
 
 The suite passes `--ignore=redundant-type-conversion`, and before clearing this repository's cache it shuts down the check's background `ty` process, which loses that process's cross-file state. Ignore the check in ad-hoc measurements too, unless you are measuring it. It keeps a background `ty` process per git repository for up to 15 idle minutes, so timing it in many throwaway repositories leaves one such process behind for each, and moving or deleting a repository's `.cache/pre_commit_hooks/` while its process runs leaves it unreachable until that timeout.
 
-CI uploads the JSON report and adds the comparison to its job summary. A candidate is a review signal, not an automatic failure: reproduce it locally with the same command before deciding whether it is a real regression.
+CI uploads the JSON report and lists flagged timings in the job summary. On `main`, any flagged timing fails **Benchmark review**, even if the pull request already explained it.
+
+On a pull request, reproduce the flagged cases locally and compare them with the base revision on the same machine. The author can review the results. Add a line starting with `Performance review <full PR head SHA>:` to the PR description, followed on the same line by what you measured and why the result is acceptable. Copy the prefix from the failed job. Rerun just **Benchmark review** to check the updated description against the original measurements. A new commit needs its own explanation if CI flags it.
 
 To change `baseline.json`, run the suite, update every affected value, and include a `Performance baseline rationale:` section in the pull request body that explains the intentional trade-off. CI requires that section whenever the baseline changes.

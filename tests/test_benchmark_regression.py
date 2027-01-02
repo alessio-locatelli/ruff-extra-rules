@@ -16,6 +16,12 @@ if TYPE_CHECKING:
 MalformedNestedCase = tuple[object, object, str]
 
 
+@pytest.fixture(autouse=True)
+def _isolate_github_files(monkeypatch: MonkeyPatch) -> None:
+    monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+
+
 def _baseline() -> regression.Baseline:
     return {
         "benchmarks": {"default": {"median_seconds": 0.1}},
@@ -202,13 +208,15 @@ def test_main_reports_all_other_malformed_input(
     assert "malformed benchmark input" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("median", [0.1, 0.2])
+@pytest.mark.parametrize("median", [0.1, 0.2], ids=["within-budget", "review-required"])
 def test_main_writes_a_summary(
     monkeypatch: MonkeyPatch,
     tmp_path: Path,
     median: float,
 ) -> None:
     summary_path = tmp_path / "summary.md"
+    output_path = tmp_path / "output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output_path))
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary_path))
 
     assert _run_main(monkeypatch, tmp_path, _report(median), _baseline()) == 0
@@ -216,8 +224,10 @@ def test_main_writes_a_summary(
     summary = summary_path.read_text()
     assert "Performance benchmark review" in summary
     if median == 0.1:
+        assert output_path.read_text() == "review_required=false\n"
         assert "No regression candidates" in summary
     else:
+        assert output_path.read_text() == "review_required=true\n"
         assert "default" in summary
 
 
@@ -225,17 +235,17 @@ def test_main_does_not_write_a_summary_without_github_environment(
     monkeypatch: MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
-
     assert _run_main(monkeypatch, tmp_path, _report(), _baseline()) == 0
 
 
-def test_main_reports_summary_write_failures(
+@pytest.mark.parametrize("variable", ["GITHUB_STEP_SUMMARY", "GITHUB_OUTPUT"], ids=["summary", "output"])
+def test_main_reports_github_write_failures(
     capsys: CaptureFixture[str],
     monkeypatch: MonkeyPatch,
     tmp_path: Path,
+    variable: str,
 ) -> None:
-    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path))
+    monkeypatch.setenv(variable, str(tmp_path))
 
     with pytest.raises(SystemExit, match="2"):
         _run_main(monkeypatch, tmp_path, _report(), _baseline())
