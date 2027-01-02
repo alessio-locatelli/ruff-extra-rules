@@ -44,7 +44,7 @@ def _is_unreliable(hover_text: str) -> bool:
     return head in {"Any", "Unknown"}
 
 
-def _split_top_level(text: str, separator: str) -> list[str]:
+def split_top_level(text: str, separator: str) -> list[str]:
     if separator not in text:
         return [text]
 
@@ -79,7 +79,7 @@ def _split_top_level(text: str, separator: str) -> list[str]:
 
 
 def _split_top_level_union(hover_text: str) -> list[str]:
-    return _split_top_level(hover_text, " | ")
+    return split_top_level(hover_text, " | ")
 
 
 _UNCONSTRAINED_PARAMETER_TYPES = frozenset({"Any", "Unknown", "object"})
@@ -91,7 +91,7 @@ def _parameter_is_unconstrained(label: str | None) -> bool:
     _name, separator, annotation = label.partition(": ")
     if not separator:
         return True
-    annotation = _split_top_level(annotation, " = ")[0]
+    annotation = split_top_level(annotation, " = ")[0]
     return any(
         member.split(" & ", 1)[0] in _UNCONSTRAINED_PARAMETER_TYPES for member in _split_top_level_union(annotation)
     )

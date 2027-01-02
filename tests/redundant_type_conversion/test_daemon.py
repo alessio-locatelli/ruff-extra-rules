@@ -19,7 +19,7 @@ import pre_commit_hooks.ast_checks.redundant_type_conversion.daemon as daemon_mo
 import pre_commit_hooks.ast_checks.redundant_type_conversion.session as session_module
 from pre_commit_hooks._lsp import LSPError
 from pre_commit_hooks.ast_checks._base import CheckUnavailableError
-from pre_commit_hooks.ast_checks.overly_broad_return_type import Inference, OverlyBroadReturnTypeCheck
+from pre_commit_hooks.ast_checks.overly_broad_return_type import OverlyBroadReturnTypeCheck
 from pre_commit_hooks.ast_checks.redundant_type_conversion import RedundantTypeConversionCheck
 from pre_commit_hooks.ast_checks.redundant_type_conversion.confidence import ConfidenceLevel
 from pre_commit_hooks.ast_checks.redundant_type_conversion.daemon import (
@@ -1526,7 +1526,7 @@ class TestRealDaemonEndToEnd:
             "def names() -> Sequence[str]:\n    return load()\n"
         )
         caller.write_text(source)
-        check = OverlyBroadReturnTypeCheck(inference=Inference.TY)
+        check = OverlyBroadReturnTypeCheck()
         tree = ast.parse(source)
         for annotation, expected in (("Sequence", 0), ("list", 1), ("Sequence", 0)):
             dependency = f"from collections.abc import Sequence\ndef load() -> {annotation}[str]:\n    return []\n"

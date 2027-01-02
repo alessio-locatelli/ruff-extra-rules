@@ -30,9 +30,9 @@ TR13 (`overly-broad-return-type`) is a default-enabled, report-only check in the
 - The check misses returns it can't prove syntactically, such as `return self._items` or the result of an arbitrary call.
 - `aggressive` remains a heuristic for methods: a class extended only from other modules still looks concrete.
 
-## Amendment — optional inference (#283)
+## Amendment — ty inference (#283)
 
-The serial ty hook owns all of TR13 so that one check decides both reports and suppression usage. The default remains syntactic. Selecting `inference = "ty"` permits additional evidence after eligibility and known return types have been checked.
+The serial ty hook owns all of TR13 so that one check decides both reports and suppression usage. TR13 requests inference only for eligible functions whose return types remain unresolved after syntactic analysis.
 
 In a temporary document, bind the entire return value to a fresh local. Hovering a token inside the expression could instead identify an operand. A displayed class name alone cannot distinguish unrelated classes with the same spelling. Require ty to narrow the negative branch of an instance check against the catalog class to `Never`. Inferred results follow the local-variable rule for type arguments.
 

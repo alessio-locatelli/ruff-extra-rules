@@ -197,6 +197,24 @@ class NameResolver:
             return None
         return names
 
+    def can_infer_reference(self, expression: ast.Call | ast.Attribute, scope: Scope) -> bool:
+        if not self._builtins_visible:
+            return False
+        reference = expression.func if isinstance(expression, ast.Call) else expression
+        root = reference
+        while isinstance(root, ast.Attribute):
+            root = root.value
+        if not isinstance(root, ast.Name):
+            return True
+        bindings = self._lookup(root.id, scope)
+        if not bindings or len(bindings) != 1:
+            return False
+        if bindings[0].qualified_name is not None:
+            return self.qualified_names(reference, scope) is not None
+        return isinstance(reference, ast.Attribute) or isinstance(
+            bindings[0].node, ast.FunctionDef | ast.AsyncFunctionDef | ast.arg
+        )
+
     def local_class(self, expression: ast.expr, scope: Scope) -> ast.ClassDef | None:
         if not isinstance(expression, ast.Name):
             return None

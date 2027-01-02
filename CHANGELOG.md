@@ -8,7 +8,7 @@ Notes start at 0.0.50. Earlier tags shipped without them.
 
 ### Changed
 
-- `overly-broad-return-type` (TR13) moves to `ruff-extra-rules-ty`. Enable that hook to keep checking return types. Set `inference = "ty"` under `[tool.ruff-extra-rules.overly-broad-return-type]` to also check inferred results such as `return text.split()`.
+- `overly-broad-return-type` (TR13) moves to `ruff-extra-rules-ty`. Enable that hook to keep checking return types. TR13 now also checks inferred results such as `return text.split()`.
 
 ### Fixed
 

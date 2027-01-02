@@ -104,7 +104,7 @@ _DISPLAY_TYPES: dict[type[ast.expr], ConcreteType] = {
 }
 
 
-def find_findings(tree: ast.Module, level: OverlyBroadReturnTypeLevel, infer: Infer | None = None) -> list[Finding]:
+def find_findings(tree: ast.Module, level: OverlyBroadReturnTypeLevel, infer: Infer) -> list[Finding]:
     if not _mentions_abstract_return(tree):
         return []
     return _Analyzer(tree, level, infer).findings()
@@ -278,7 +278,7 @@ class _Analyzer:
         "_variants",
     )
 
-    def __init__(self, tree: ast.Module, level: OverlyBroadReturnTypeLevel, infer: Infer | None = None) -> None:
+    def __init__(self, tree: ast.Module, level: OverlyBroadReturnTypeLevel, infer: Infer) -> None:
         self._infer = infer
         self._level = level
         self._resolver = NameResolver(tree)
@@ -328,7 +328,7 @@ class _Analyzer:
                 continue
             concrete = self._prove(statement.value, scope)
             if concrete is None:
-                if self._infer is None or not self._can_infer(statement.value, node, scope):
+                if not self._can_infer(statement.value, node, scope):
                     return None
                 missing.append(statement)
             else:
@@ -340,7 +340,6 @@ class _Analyzer:
         ):
             return None
         for expression in missing:
-            assert self._infer is not None
             inferred = self._infer(expression)
             if (
                 inferred is None
@@ -598,6 +597,10 @@ class _Analyzer:
         for alternative in alternatives:
             if concrete := self._prove(alternative, scope):
                 known.add(concrete)
+            elif isinstance(alternative, ast.Call | ast.Attribute) and not self._resolver.can_infer_reference(
+                alternative, scope
+            ):
+                return False
             elif isinstance(alternative, ast.Attribute | ast.Call | ast.Subscript | ast.Await | ast.BinOp):
                 unresolved = True
             else:

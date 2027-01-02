@@ -13,9 +13,16 @@ if TYPE_CHECKING:
 class TyCheck(BaseCheck):
     __slots__ = ()
 
+    @property
+    def cacheable(self) -> bool:
+        return False
+
+    @property
+    def tracks_direct_inputs(self) -> bool:
+        return True
+
     def record_direct_input(self, filepath: Path, source: str) -> None:
-        if self.tracks_direct_inputs:
-            record_direct_input_if_session_active(filepath, source)
+        record_direct_input_if_session_active(filepath, source)
 
     def forget_direct_input(self, filepath: Path) -> None:
         session = peek_session()
@@ -23,8 +30,6 @@ class TyCheck(BaseCheck):
             session.forget_direct_input(filepath)
 
     def reconcile_direct_inputs(self, _direct_inputs: list[Path]) -> list[Path]:
-        if not self.tracks_direct_inputs:
-            return []
         session = peek_session()
         if session is None:
             return []
