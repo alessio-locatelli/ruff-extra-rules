@@ -41,6 +41,8 @@ src/process.py:3: TR1: Meaningless variable name 'result' found. Use a more desc
 
 ## Fix mode
 
+TR1 runs by default with `ruff-extra-rules`. The examples below use `--select` to run only TR1.
+
 ```yaml
 - id: ruff-extra-rules
   args: [--select=meaningless-vars, --fix]

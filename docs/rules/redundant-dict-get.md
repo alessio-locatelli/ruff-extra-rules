@@ -59,7 +59,7 @@ TR9 is report-only. It discards a proof after mutation, an unknown call, reassig
 
 ## Hook
 
-TR9 runs with the dedicated type-aware hook:
+TR9 runs by default with the optional `ruff-extra-rules-ty` hook.
 
 ```yaml
 - id: ruff-extra-rules-ty

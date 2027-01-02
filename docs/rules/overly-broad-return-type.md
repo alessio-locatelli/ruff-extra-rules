@@ -26,7 +26,9 @@ def defaults() -> MappingProxyType[str, int]:
 
 TR13 recognizes literals, comprehensions, calls such as `dict(...)`, `tuple(...)`, `sorted(...)`, `MappingProxyType(...)`, `defaultdict(...)`, or `deque(...)`, and local variables assigned only those. It never reports generators, overloads, abstract methods, or methods of a `Protocol` or abstract base class.
 
-Run TR13 with `ruff-extra-rules-ty`. When syntax alone is inconclusive, TR13 asks `ty` to identify the same collection types in attributes, parameters and call results. For example, it reports `return text.split()` under `Sequence[str]` when `text` is a string. Inferred reports name the collection without prescribing type arguments.
+TR13 runs by default with the optional `ruff-extra-rules-ty` hook.
+
+When syntax alone is inconclusive, TR13 asks `ty` to identify the same collection types in attributes, parameters and call results. For example, it reports `return text.split()` under `Sequence[str]` when `text` is a string. Inferred reports name the collection without prescribing type arguments.
 
 Changing an imported function’s return type can change a caller’s report. Run `prek run --all-files` to include callers the hook hasn’t seen.
 

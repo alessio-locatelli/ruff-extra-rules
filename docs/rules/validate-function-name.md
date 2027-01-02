@@ -65,6 +65,8 @@ Applies equally to `async def get_*` functions.
   - Lazy singleton and cache accessors: a `get_` function that only builds or loads its result on a guarded fallback path (e.g. `if _cache is None: _cache = build(); return _cache`) keeps its `get_` prefix, since the guarded work isn't what happens on every call
   - Context-manager functions: the `get_` prefix can describe resource acquisition, so the name is left to the project
 
+TR4 runs by default with `ruff-extra-rules`. The example below uses `--select` to run only TR4.
+
 ```yaml
 - id: ruff-extra-rules
   args: [--select=validate-function-name, --fix]

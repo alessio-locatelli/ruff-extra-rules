@@ -2,7 +2,7 @@
 
 Reports `# pytriage` codes that no longer suppress a matching violation from an active check.
 
-Select it alongside the checks you want to audit, or add it to the normal selection with `extend-select`:
+TR8 is opt-in. Use `--extend-select=unused-pytriage` to audit the checks already enabled in each hook.
 
 ```python
 result = 42  # pytriage: TR1

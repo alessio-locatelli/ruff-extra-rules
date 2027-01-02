@@ -96,6 +96,8 @@ write_cassette(to_vcr_cassette_dict(responses), path)
 
 Inlining would combine fetching the responses, converting them, and writing the cassette into one nested expression. A simple call such as `consume(load())` remains eligible. The exact readability limits are recorded in [ADR-0063](../adr/0063-redundant-assignment-conservative-readability.md).
 
+TR5 runs by default with `ruff-extra-rules`. The examples below use `--select` to run only TR5.
+
 ```yaml
 - id: ruff-extra-rules
   args: [--select=redundant-assignment, --fix]
