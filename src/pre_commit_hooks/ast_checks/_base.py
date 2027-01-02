@@ -47,6 +47,7 @@ class Violation:
     fixable: bool
     fix_data: dict[str, Any] | None = None
     fix_outcome: FixOutcome | None = None
+    refresh_key: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

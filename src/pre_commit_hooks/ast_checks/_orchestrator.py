@@ -69,6 +69,10 @@ def _fix_lock_path(filepath: Path) -> Path:
     return lock_dir / f"{file_hash}.lock"
 
 
+def _refresh_key(violation: Violation) -> str | ViolationKey:
+    return violation.refresh_key or (violation.line, violation.col, violation.message)
+
+
 def _has_terminal_fix_state(violation: Violation) -> bool:
     return violation.fix_outcome in {
         FixOutcome.REJECTED,
@@ -909,6 +913,12 @@ class CheckOrchestrator:
                 logger.debug("Check %s failed on %s", check.check_id, filepath, exc_info=True)
                 self.rule_failures.append((str(filepath), check.check_id))
                 continue
+
+            declined = Counter(_refresh_key(v) for v in stale if v.fix_outcome is FixOutcome.DECLINED)
+            for violation in fresh:
+                if violation.fixable and declined[key := _refresh_key(violation)]:
+                    violation.fix_outcome = FixOutcome.DECLINED
+                    declined[key] -= 1
 
             stale_ids = {id(v) for v in stale}
             violations[:] = [v for v in violations if id(v) not in stale_ids]
