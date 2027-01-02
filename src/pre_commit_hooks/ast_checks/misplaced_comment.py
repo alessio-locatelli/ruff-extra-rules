@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 import functools
 import logging
 import re
@@ -25,7 +26,6 @@ from ._base import (
 )
 
 if TYPE_CHECKING:
-    import ast
     from pathlib import Path
 
 logger = logging.getLogger("misplaced_comment")
@@ -88,6 +88,8 @@ def _scan_misplaced_comments(
     tokens_by_line: dict[int, list[tokenize.TokenInfo]] = {}
     for token in tokens:
         tokens_by_line.setdefault(token.start[0], []).append(token)
+        if token.end[0] != token.start[0]:
+            tokens_by_line.setdefault(token.end[0], []).append(token)
 
     found: list[_MisplacedComment] = []
     seen_bracket_lines: set[int] = set()
@@ -118,6 +120,15 @@ def _scan_misplaced_comments(
             )
 
     return found
+
+
+def _source_text_lines(tree: ast.Module) -> set[int]:
+    lines: set[int] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Interpolation) or (isinstance(node, ast.Constant) and isinstance(node.value, str)):
+            assert node.end_lineno is not None
+            lines.update(range(node.lineno + 1, node.end_lineno))
+    return lines
 
 
 class MisplacedCommentCheck(BaseCheck):
@@ -177,7 +188,7 @@ class MisplacedCommentCheck(BaseCheck):
         filepath: Path,
         violations: list[Violation],
         source: str,
-        _tree: ast.Module,
+        tree: ast.Module,
         encoding: str = "utf-8",
     ) -> FixResult:
         tokens = tuple(tokenize_source(source))
@@ -188,11 +199,12 @@ class MisplacedCommentCheck(BaseCheck):
         ignored_lines = ignored_lines_from_tokens(tokens, IGNORE_PATTERN)
         lines = split_lines_like_ast(source)
         continuation_lines = {line for token in tokens for line in range(token.start[0] + 1, token.end[0] + 1)}
+        source_text_lines = _source_text_lines(tree)
         fixed_any = False
         fixed_lines: set[int] = set()
 
         for item in found:
-            if item.bracket_line in ignored_lines:
+            if item.bracket_line in ignored_lines or item.bracket_line in source_text_lines:
                 continue
 
             bracket_line_idx = item.bracket_line - 1
