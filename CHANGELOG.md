@@ -8,7 +8,7 @@ Notes start at 0.0.50. Earlier tags shipped without them.
 
 ### Fixed
 
-- `misplaced-comment` (TR7) leaves a long comment on the closing bracket when moving it would insert it into a multiline string.
+- `misplaced-comment` (TR7) leaves comments beside multiline string endings alone and skips moves that would change a string value or template expression.
 
 ## [0.9.2] - 2026-12-25
 

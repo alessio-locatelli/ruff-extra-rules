@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+import runpy
 from pathlib import Path
 
 import pytest
@@ -291,18 +292,57 @@ def test_check_and_fix_detect_comment_on_cr_only_source(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(("length", "outcome"), [(75, FixOutcome.APPLIED), (76, FixOutcome.DECLINED)])
-def test_fix_preserves_multiline_string(tmp_path: Path, length: int, outcome: FixOutcome) -> None:
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+@pytest.mark.parametrize("literal", ['"""first', 'f"""{first}'])
+def test_fix_preserves_multiline_string(
+    tmp_path: Path, length: int, outcome: FixOutcome, newline: str, literal: str
+) -> None:
     comment = "# " + "x" * length
-    expression = 'text = (\n    """first\nsecond"""'
-    source = f"{expression}\n)  {comment}\n"
+    expression = f'text = ({newline}    {literal}{newline}second"""'
+    source = f"{expression}{newline})  {comment}{newline}"
     filepath = _write_module_source(tmp_path, source)
     tree = ast.parse(source)
     check = MisplacedCommentCheck()
     violations = check.check(filepath, tree, source)
 
     assert check.fix(filepath, violations, source, tree).outcomes == (outcome,)
-    expected = source if outcome is FixOutcome.DECLINED else f"{expression}  {comment}\n)\n"
-    assert filepath.read_text() == expected
+    expected = source if outcome is FixOutcome.DECLINED else f"{expression}  {comment}{newline}){newline}"
+    assert filepath.read_bytes() == expected.encode()
+    assert runpy.run_path(str(filepath), init_globals={"first": "first"})["text"] == "first\nsecond"
+
+
+def test_multiline_string_end_is_not_a_bracket_only_line() -> None:
+    source = 'text = (\n    """first\nsecond""")  # note\n'
+    assert not MisplacedCommentCheck().check(Path("module.py"), ast.parse(source), source)
+
+
+@pytest.mark.parametrize(
+    ("prefix", "suffix", "outcome"),
+    [("f", "=", FixOutcome.DECLINED), ("t", "", FixOutcome.DECLINED), ("f", "", FixOutcome.APPLIED)],
+)
+def test_fix_preserves_interpolation_text(tmp_path: Path, prefix: str, suffix: str, outcome: FixOutcome) -> None:
+    source = f'text = {prefix}"""{{str(\n    123\n)  # note\n{suffix}}}"""\n'
+    filepath = _write_module_source(tmp_path, source)
+    tree = ast.parse(source)
+    check = MisplacedCommentCheck()
+    violations = check.check(filepath, tree, source)
+
+    assert check.fix(filepath, violations, source, tree).outcomes == (outcome,)
+    assert ast.compare(tree, ast.parse(filepath.read_text()))
+
+
+def test_fix_distinguishes_debug_and_ordinary_fields(tmp_path: Path) -> None:
+    ordinary = "{str(\n    123\n)  # ordinary\n}"
+    debug = "{str(\n    456\n)  # debug\n=}"
+    source = f'text = f"""{ordinary} and {debug}"""\n' * 100
+    filepath = _write_module_source(tmp_path, source)
+    tree = ast.parse(source)
+    check = MisplacedCommentCheck()
+    violations = check.check(filepath, tree, source)
+
+    fix_result = check.fix(filepath, violations, source, tree)
+    assert fix_result.outcomes == (FixOutcome.APPLIED, FixOutcome.DECLINED) * 100
+    assert ast.compare(tree, ast.parse(filepath.read_text()))
 
 
 def test_fix_write_failure_reports_failed_outcome(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
