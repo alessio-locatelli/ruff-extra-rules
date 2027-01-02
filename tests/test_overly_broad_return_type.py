@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import ast
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
 from pre_commit_hooks.ast_checks._base import CheckResult, FixOutcome
 from pre_commit_hooks.ast_checks._cli import main
-from pre_commit_hooks.ast_checks.overly_broad_return_type import OverlyBroadReturnTypeCheck
+from pre_commit_hooks.ast_checks.overly_broad_return_type import Inference, OverlyBroadReturnTypeCheck, inference
 from pre_commit_hooks.ast_checks.overly_broad_return_type.analysis import OverlyBroadReturnTypeLevel
 
 ABC_IMPORTS = "from collections.abc import Iterable, Mapping, MutableSequence, Sequence, Set, Sized\n"
@@ -568,3 +569,102 @@ def test_cli_level_option_reaches_the_check(git_worktree: Path, capsys: pytest.C
         == 1
     )
     assert "TR13" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("expression", "expected"),
+    [
+        ("text.split()", True),
+        ("local", True),
+        ("merged", True),
+        ("conflict", False),
+        ("annotated", False),
+        ("None if text else self._names", False),
+        ("text.split() if text else self._names", True),
+        ("fake", False),
+        ("self._names", True),
+        ("items", True),
+        ("root / text", False),
+        ("text", False),
+    ],
+)
+def test_inferred_returns(tmp_path: Path, expression: str, expected: bool) -> None:
+    source = (
+        ABC_IMPORTS
+        + f"""
+from pathlib import Path
+from typing import final
+
+@final
+class Registry:
+    _names: list[str]
+
+    def names(self, text: str, root: Path, items: list[int], fake: Fake.list) -> Sequence[float]:
+        local = self._names
+        annotated: Sequence[str] = self._names
+        if text:
+            merged = self._names
+            conflict = []
+        else:
+            merged = text.split()
+            conflict = ()
+        return {expression}
+"""
+    )
+    path = tmp_path / "registry.py"
+    path.write_text(source)
+    findings = OverlyBroadReturnTypeCheck(inference=Inference.TY).check(path, ast.parse(source), source)
+    assert bool(findings) is expected
+    if expected:
+        assert _advice(findings[0].message) == "use a `list` annotation"
+    assert path.read_text() == source
+
+
+@pytest.mark.parametrize("hovers", [[None], ["list[str]", None], ["list[str]", "list[str]"]])
+def test_unconfirmed_type_restores_document(monkeypatch: pytest.MonkeyPatch, hovers: list[str | None]) -> None:
+    session = MagicMock()
+    session.cached_redundancies.return_value = None
+    session.hover.side_effect = hovers
+    monkeypatch.setattr(inference, "get_session", lambda: session)
+    source = ABC_IMPORTS + "def names(_tr13: str) -> Sequence[str]:\n    return _tr13.split()\n"
+    path = Path("names.py")
+    assert not OverlyBroadReturnTypeCheck(inference=Inference.TY).check(path, ast.parse(source), source)
+    session.finalize.assert_called_once_with(path, source)
+
+
+def test_both_ty_checks_audit_inferred_suppression(git_worktree: Path) -> None:
+    path = git_worktree / "names.py"
+    path.write_text(ABC_IMPORTS + "def names(text: str) -> Sequence[str]:  # pytriage: TR13\n    return text.split()\n")
+    assert (
+        main(
+            [
+                "--isolated",
+                "--select=overly-broad-return-type,redundant-type-conversion,unused-pytriage",
+                "--overly-broad-return-type-inference=ty",
+                str(path),
+            ]
+        )
+        == 0
+    )
+
+
+def test_optional_only_none() -> None:
+    assert not _check(ABC_IMPORTS + "def names() -> Sequence[str] | None:\n    return None\n")
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "return []",
+        "return [] if text else ()",
+        "if text:\n        return text.split()\n    return [] if text else ()",
+        "if text:\n        return text.split()\n    return None",
+        "yield text.split()",
+    ],
+)
+def test_inference_skips_decided_functions(monkeypatch: pytest.MonkeyPatch, body: str) -> None:
+    acquire = MagicMock()
+    monkeypatch.setattr(inference, "get_session", acquire)
+    source = ABC_IMPORTS + f"def names(text: str) -> Sequence[str]:\n    {body}\n"
+    OverlyBroadReturnTypeCheck(inference=Inference.TY).check(Path("names.py"), ast.parse(source), source)
+    acquire.assert_not_called()

@@ -6,6 +6,10 @@ Notes start at 0.0.50. Earlier tags shipped without them.
 
 ## [Unreleased]
 
+### Changed
+
+- `overly-broad-return-type` (TR13) moves to `ruff-extra-rules-ty`. Enable that hook to keep checking return types. Set `inference = "ty"` under `[tool.ruff-extra-rules.overly-broad-return-type]` to also check inferred results such as `return text.split()`.
+
 ### Fixed
 
 - `misplaced-comment` (TR7) leaves comments beside multiline string endings alone and skips moves that would change a string value or template expression. When another comment moves in the same file, the first `--fix` run reports skipped moves as `[FIX DECLINED]`.

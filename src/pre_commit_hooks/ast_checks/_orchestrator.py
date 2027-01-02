@@ -29,6 +29,7 @@ from ._base import (
     read_source_with_encoding,
 )
 from ._per_file_ignores import PerFileIgnoreList
+from .redundant_type_conversion.base import TyCheck
 from .unused_pytriage import UnusedPytriageCheck
 
 if TYPE_CHECKING:
@@ -263,11 +264,17 @@ class CheckOrchestrator:
         all_violations: dict[str, list[Violation]],
         resolved_to_key: dict[Path, str],
     ) -> None:
+        ty_files: list[Path] | None = None
         for check in self.checks:
             if check.check_id in self._unavailable_check_ids:
                 continue
             try:
-                extra_files = check.reconcile_direct_inputs(direct_inputs)
+                if isinstance(check, TyCheck) and check.tracks_direct_inputs:
+                    if ty_files is None:
+                        ty_files = check.reconcile_direct_inputs(direct_inputs)
+                    extra_files = ty_files
+                else:
+                    extra_files = check.reconcile_direct_inputs(direct_inputs)
             except CheckUnavailableError as error:
                 logger.debug("Check %s is unavailable: %s", check.check_id, error, exc_info=True)
                 self._record_unavailable_check(check, error)

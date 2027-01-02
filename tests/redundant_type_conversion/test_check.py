@@ -12,6 +12,7 @@ import pre_commit_hooks.ast_checks.redundant_type_conversion.daemon as daemon_mo
 from pre_commit_hooks.ast_checks._base import FixOutcome, Violation
 from pre_commit_hooks.ast_checks._cli import main
 from pre_commit_hooks.ast_checks.redundant_type_conversion import RedundantTypeConversionCheck
+from pre_commit_hooks.ast_checks.redundant_type_conversion import base as ty_base
 from pre_commit_hooks.ast_checks.redundant_type_conversion.confidence import ConfidenceLevel
 
 from ._helpers import FakeSession
@@ -101,7 +102,7 @@ def _patch_session(monkeypatch: pytest.MonkeyPatch, session: FakeSession) -> Non
 
 
 def test_forget_direct_input_is_a_no_op_when_no_session_is_active(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(tri006_module, "peek_session", lambda: None)
+    monkeypatch.setattr(ty_base, "peek_session", lambda: None)
 
     RedundantTypeConversionCheck().forget_direct_input(Path("gone.py"))
 
@@ -109,7 +110,7 @@ def test_forget_direct_input_is_a_no_op_when_no_session_is_active(monkeypatch: p
 def test_forget_direct_input_forwards_to_the_active_session(monkeypatch: pytest.MonkeyPatch) -> None:
     forgotten: list[Path] = []
     session = SimpleNamespace(forget_direct_input=forgotten.append)
-    monkeypatch.setattr(tri006_module, "peek_session", lambda: session)
+    monkeypatch.setattr(ty_base, "peek_session", lambda: session)
     filepath = Path("gone.py")
 
     RedundantTypeConversionCheck().forget_direct_input(filepath)

@@ -6,7 +6,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
 
 from pre_commit_hooks.ast_checks._base import (
-    BaseCheck,
     CheckResult,
     FixOutcome,
     FixResult,
@@ -17,11 +16,12 @@ from pre_commit_hooks.ast_checks._base import (
     ignore_pattern_for,
 )
 from pre_commit_hooks.ast_checks._options import EnumOption
+from pre_commit_hooks.ast_checks.redundant_type_conversion.base import TyCheck
 
 from .analysis import RedundantConversion, decide_candidates
 from .candidates import find_candidates
 from .confidence import MUTABLE_CONSTRUCTORS, ConfidenceLevel, eligible_constructors, is_exact_match
-from .session import get_session, peek_session, record_direct_input_if_session_active
+from .session import get_session
 
 if TYPE_CHECKING:
     from pre_commit_hooks.ast_checks._options import CheckOption
@@ -71,7 +71,7 @@ def _format_message(conversion: RedundantConversion, source: str) -> str:
     )
 
 
-class RedundantTypeConversionCheck(BaseCheck):
+class RedundantTypeConversionCheck(TyCheck):
     __slots__ = ("_level",)
 
     OPTIONS: ClassVar[tuple[CheckOption, ...]] = (
@@ -176,14 +176,6 @@ class RedundantTypeConversionCheck(BaseCheck):
             )
         return CheckResult(violations, suppression_usages)
 
-    def record_direct_input(self, filepath: Path, source: str) -> None:
-        record_direct_input_if_session_active(filepath, source)
-
-    def forget_direct_input(self, filepath: Path) -> None:
-        session = peek_session()
-        if session is not None:
-            session.forget_direct_input(filepath)
-
     def fix(
         self,
         _filepath: Path,
@@ -193,9 +185,3 @@ class RedundantTypeConversionCheck(BaseCheck):
         _encoding: str = "utf-8",
     ) -> FixResult:
         return FixResult.for_violations(violations, FixOutcome.DECLINED)
-
-    def reconcile_direct_inputs(self, _direct_inputs: list[Path]) -> list[Path]:
-        session = peek_session()
-        if session is None:
-            return []
-        return session.reconcile_direct_inputs()

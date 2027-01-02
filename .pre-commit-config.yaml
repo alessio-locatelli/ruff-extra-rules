@@ -77,15 +77,11 @@ repos:
             "--meaningless-vars-level=aggressive",
             "--redundant-assignment-level=aggressive",
             "--defined-far-from-use-level=aggressive",
-            "--overly-broad-return-type-level=aggressive",
           ]
       - id: local-ruff-extra-rules-ty
-        name: Extra Python rule checks (redundant-type-conversion, redundant-dict-get, serial)
+        name: Extra Python rule checks (redundant-type-conversion, redundant-dict-get, overly-broad-return-type, serial)
         description: >-
-          Runs redundant-type-conversion (TR6) and redundant-dict-get (TR9), as a single serial process: TR6 is the only check
-          sharing a persistent ty daemon across files (ADR-0041), so running it inside the parallel-batched
-          hooks above would make pre-commit/prek's own parallel workers contend with themselves over that
-          one shared daemon instead of running independently.
+          Runs TR6, TR9 and TR13 serially so workers do not contend for the shared ty daemon.
         entry: uv run python -m pre_commit_hooks.ruff_extra_rules_ty
         language: system
         types: [python]
@@ -94,7 +90,7 @@ repos:
         require_serial: true
         args: [--ignore=unused-pytriage]
       - id: local-ruff-extra-rules-ty-aggressive
-        name: Extra Python rule checks (redundant-type-conversion, redundant-dict-get, serial, strictest config)
+        name: Extra Python rule checks (redundant-type-conversion, redundant-dict-get, overly-broad-return-type, serial, strictest config)
         description: >-
           Same as local-ruff-extra-rules-ty, at aggressive confidence -- kept as its own hook (like
           local-ruff-extra-rules-aggressive) rather than folded into the one above: aggressive considers
@@ -106,7 +102,12 @@ repos:
         files: ^(src|tests)/
         exclude: ^tests/fixtures/
         require_serial: true
-        args: ["--redundant-type-conversion-level=aggressive"]
+        args:
+          [
+            "--redundant-type-conversion-level=aggressive",
+            "--overly-broad-return-type-level=aggressive",
+            "--overly-broad-return-type-inference=ty",
+          ]
 
   - repo: https://github.com/alessio-locatelli/ruff-extra-rules
     rev: v0.9.2
