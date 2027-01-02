@@ -75,6 +75,8 @@ class DefinedFarFromUseCheck(BaseCheck):
         return None
 
     def check(self, _filepath: Path, tree: ast.Module, source: str) -> CheckResult:
+        if "=" not in source:
+            return CheckResult()
         findings = find_findings(tree, self._level, self._max_distance)
         if not findings:
             return CheckResult()
