@@ -149,7 +149,7 @@ def _load_baseline(path: Path) -> Baseline:
     }
 
 
-def find_regressions(report: BenchmarkReport, baseline: Baseline) -> list[Regression]:
+def _checked_stats(report: BenchmarkReport, baseline: Baseline) -> dict[str, BenchmarkStats]:
     report_entries = {entry["name"]: entry["stats"] for entry in report["benchmarks"]}
     baseline_entries = baseline["benchmarks"]
     if report_entries.keys() != baseline_entries.keys():
@@ -158,6 +158,18 @@ def find_regressions(report: BenchmarkReport, baseline: Baseline) -> list[Regres
         message = f"benchmark names differ; missing={missing}, unexpected={unexpected}"
         raise ValueError(message)
 
+    return report_entries
+
+
+def find_regressions(
+    report: BenchmarkReport, baseline: Baseline, reference: BenchmarkReport | None = None
+) -> list[Regression]:
+    report_entries = _checked_stats(report, baseline)
+    baseline_entries = baseline["benchmarks"]
+    if reference is not None:
+        baseline_entries = {
+            name: {"median_seconds": stats["median"]} for name, stats in _checked_stats(reference, baseline).items()
+        }
     regressions: list[Regression] = []
     for name, current_stats in report_entries.items():
         baseline_median = baseline_entries[name]["median_seconds"]
@@ -215,11 +227,13 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("report", type=Path)
     parser.add_argument("baseline", type=Path)
+    parser.add_argument("--reference-report", type=Path, help="Use medians measured on the same machine.")
     arguments = parser.parse_args()
     try:
         report = _load_report(arguments.report)
         baseline = _load_baseline(arguments.baseline)
-        regressions = find_regressions(report, baseline)
+        reference = _load_report(arguments.reference_report) if arguments.reference_report else None
+        regressions = find_regressions(report, baseline, reference)
         _write_summary(regressions)
         _append_github_file("GITHUB_OUTPUT", f"review_required={json.dumps(bool(regressions))}")
     except (OSError, ValueError) as error:

@@ -44,12 +44,13 @@ def _run_main(
     temporary_path: Path,
     report: object,
     baseline: object,
+    *options: str,
 ) -> int:
     report_path = temporary_path / "report.json"
     baseline_path = temporary_path / "baseline.json"
     _write_json(report_path, report)
     _write_json(baseline_path, baseline)
-    monkeypatch.setattr(sys, "argv", ["regression", report_path.as_posix(), baseline_path.as_posix()])
+    monkeypatch.setattr(sys, "argv", ["regression", report_path.as_posix(), baseline_path.as_posix(), *options])
     return regression.main()
 
 
@@ -63,11 +64,23 @@ def test_find_regressions_requires_a_substantial_stable_slowdown() -> None:
     ]
 
 
+@pytest.mark.parametrize(("median", "review"), [(0.156, False), (0.21, True)])
+def test_same_runner_reference(monkeypatch: MonkeyPatch, tmp_path: Path, median: float, review: bool) -> None:
+    reference = tmp_path / "reference.json"
+    _write_json(reference, _report(0.13))
+    output = tmp_path / "output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    assert _run_main(monkeypatch, tmp_path, _report(median), _baseline(), "--reference-report", str(reference)) == 0
+    assert output.read_text() == f"review_required={json.dumps(review)}\n"
+
+
 def test_find_regressions_rejects_different_benchmark_sets() -> None:
     report: regression.BenchmarkReport = {"benchmarks": [{"name": "other", "stats": {"iqr": 0.01, "median": 0.1}}]}
 
     with pytest.raises(ValueError, match="benchmark names differ"):
         regression.find_regressions(report, _baseline())
+    with pytest.raises(ValueError, match="benchmark names differ"):
+        regression.find_regressions(_report(), _baseline(), report)
 
 
 def test_number_reports_integer_outside_float_range() -> None:
