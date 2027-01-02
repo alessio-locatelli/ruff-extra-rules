@@ -51,7 +51,7 @@ def echo(value: str) -> str:
 
 When `aggressive` reports `list(x)`, `dict(x)`, `set(x)`, or `bytearray(x)` and `x` already has that type, the conversion only makes a shallow copy. If you don't need the copy, use `x` directly. If you do, write `x.copy()`: it says a copy is intended, it isn't reported, and for `list`, `dict`, and `bytearray` it's faster.
 
-This check has its own dedicated `ruff-extra-rules-ty` hook (see the main [README](../../README.md#installation)) rather than running through `ruff-extra-rules` itself: it shares one persistent `ty` session across files (see "Cross-file coverage" below), so it runs as a single serial process instead of alongside pre-commit/prek's own parallel-batched workers.
+TR6 runs by default with the optional [`ruff-extra-rules-ty` hook](../../README.md#installation).
 
 ```yaml
 - id: ruff-extra-rules-ty
