@@ -41,7 +41,7 @@ def problems(
         found.append(f"the `## [{version}]` section is empty; describe what users are getting before releasing it.")
     if notes.unreleased:
         found.append(
-            f"the `## [{UNRELEASED}]` section still holds notes; "
+            f"the `## {UNRELEASED}` section still holds notes; "
             f"move them into `## [{version}]` so the release ships them."
         )
     found.extend(

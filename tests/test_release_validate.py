@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 
-_CHANGELOG = "# Changelog\n\n## [Unreleased]\n\n## [0.1.0] - 2026-08-16\n\n- A user-visible change.\n"
+_CHANGELOG = "# Changelog\n\n## Unreleased\n\n## [0.1.0] - 2026-08-16\n\n- A user-visible change.\n"
 
 
 def _metadata(version: str, name: str) -> bytes:
@@ -111,15 +111,15 @@ def test_main_writes_the_release_notes(monkeypatch: MonkeyPatch, tmp_path: Path,
         ("0.2.0", _CHANGELOG, "pre_commit_hooks.__version__ is 0.2.0"),
         (
             "0.1.0",
-            "## [Unreleased]\n\n## [0.2.0] - 2026-08-16\n\n- Newer.\n\n## [0.1.0] - 2026-08-01\n\n- Older.\n",
+            "## Unreleased\n\n## [0.2.0] - 2026-08-16\n\n- Newer.\n\n## [0.1.0] - 2026-08-01\n\n- Older.\n",
             "newest changelog section is 0.2.0",
         ),
         (
             "0.1.0",
-            "## [Unreleased]\n\n- Still pending.\n\n## [0.1.0] - 2026-08-16\n\n- A change.\n",
+            "## Unreleased\n\n- Still pending.\n\n## [0.1.0] - 2026-08-16\n\n- A change.\n",
             "Unreleased",
         ),
-        ("0.1.0", "## [Unreleased]\n\n## [0.1.0] - 2026-08-16\n", "section is empty"),
+        ("0.1.0", "## Unreleased\n\n## [0.1.0] - 2026-08-16\n", "section is empty"),
     ],
 )
 def test_main_rejects_a_version_mismatch(

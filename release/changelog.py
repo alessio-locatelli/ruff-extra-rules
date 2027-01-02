@@ -6,7 +6,9 @@ from datetime import date
 
 UNRELEASED = "Unreleased"
 
-_HEADING = re.compile(r"^## \[(?P<label>[^\]]*)\](?:\s+-\s+(?P<date>.*?))?\s*$")
+_HEADING = re.compile(
+    rf"^(?:## {UNRELEASED}|<!-- ## {UNRELEASED} -->|## \[(?P<label>[^\]]*)\](?:\s+-\s+(?P<date>.*?))?)\s*$"
+)
 _VERSION = re.compile(r"^\d+\.\d+\.\d+$")
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -46,14 +48,18 @@ def _split_sections(text: str) -> list[_Section]:
     headings: list[re.Match[str]] = []
     bodies: list[list[str]] = []
     for line in text.splitlines():
-        heading = _HEADING.match("## [Unreleased]" if line == "<!-- ## Unreleased -->" else line)
+        heading = _HEADING.match(line)
         if heading is not None:
             headings.append(heading)
             bodies.append([])
         elif bodies:
             bodies[-1].append(line)
     return [
-        _Section(body="\n".join(body).strip(), date=heading["date"], label=heading["label"])
+        _Section(
+            body="\n".join(body).strip(),
+            date=heading["date"],
+            label=heading["label"] if heading["label"] is not None else UNRELEASED,
+        )
         for heading, body in zip(headings, bodies, strict=True)
     ]
 
@@ -93,10 +99,10 @@ def _ordered(releases: list[Release]) -> tuple[Release, ...]:
 def parse(text: str) -> Changelog:
     sections = _split_sections(text)
     if not sections or sections[0].label != UNRELEASED:
-        message = f"the changelog needs an `## [{UNRELEASED}]` section, and it must come first."
+        message = f"the changelog needs an `## {UNRELEASED}` section, and it must come first."
         raise ValueError(message)
     if any(section.label == UNRELEASED for section in sections[1:]):
-        message = f"the changelog has more than one `## [{UNRELEASED}]` section; keep exactly one, at the top."
+        message = f"the changelog has more than one `## {UNRELEASED}` section; keep exactly one, at the top."
         raise ValueError(message)
     releases = [_release(section) for section in sections[1:]]
     if not releases:
