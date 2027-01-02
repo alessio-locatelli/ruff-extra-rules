@@ -6,6 +6,10 @@ Notes start at 0.0.50. Earlier tags shipped without them.
 
 ## [Unreleased]
 
+### Fixed
+
+- `misplaced-comment` (TR7) leaves a long comment on the closing bracket when moving it would insert it into a multiline string.
+
 ## [0.9.2] - 2026-12-25
 
 ### Fixed

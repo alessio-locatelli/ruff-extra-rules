@@ -20,6 +20,7 @@ from ._base import (
     ignored_lines_from_tokens,
     line_terminator,
     record_suppression_usage_if_ignored,
+    split_lines_like_ast,
     tokenize_source,
 )
 
@@ -185,7 +186,8 @@ class MisplacedCommentCheck(BaseCheck):
             return FixResult.for_violations(violations, FixOutcome.DECLINED)
 
         ignored_lines = ignored_lines_from_tokens(tokens, IGNORE_PATTERN)
-        lines = source.splitlines(keepends=True)
+        lines = split_lines_like_ast(source)
+        continuation_lines = {line for token in tokens for line in range(token.start[0] + 1, token.end[0] + 1)}
         fixed_any = False
         fixed_lines: set[int] = set()
 
@@ -204,6 +206,8 @@ class MisplacedCommentCheck(BaseCheck):
 
             if len(potential_inline) <= 88:
                 lines[prev_line_idx] = f"{prev_line}  {item.comment_text}{prev_terminator}"
+            elif item.bracket_line - 1 in continuation_lines:
+                continue
             else:
                 lines[prev_line_idx] = f"{' ' * indent}{item.comment_text}{prev_terminator}{prev_line}{prev_terminator}"
 
