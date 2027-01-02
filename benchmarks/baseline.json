@@ -39,5 +39,6 @@
   },
   "minimum_absolute_increase_seconds": 0.05,
   "minimum_regression_ratio": 1.5,
+  "reference_commit": "b4ab457a39c3cb1e193455644657874e4489f79b",
   "version": 1
 }
