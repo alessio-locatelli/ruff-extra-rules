@@ -8,7 +8,7 @@ Notes start at 0.0.50. Earlier tags shipped without them.
 
 ### Fixed
 
-- `misplaced-comment` (TR7) leaves comments beside multiline string endings alone and skips moves that would change a string value or template expression.
+- `misplaced-comment` (TR7) leaves comments beside multiline string endings alone and skips moves that would change a string value or template expression. When another comment moves in the same file, the first `--fix` run reports skipped moves as `[FIX DECLINED]`.
 
 ## [0.9.2] - 2026-12-25
 

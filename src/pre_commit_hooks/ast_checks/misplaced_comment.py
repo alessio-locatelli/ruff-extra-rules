@@ -179,6 +179,7 @@ class MisplacedCommentCheck(BaseCheck):
                         "'# pytriage: TR7' to suppress."
                     ),
                     fixable=True,
+                    refresh_key=item.comment_text,
                 )
             )
         return CheckResult(violations, suppression_usages)

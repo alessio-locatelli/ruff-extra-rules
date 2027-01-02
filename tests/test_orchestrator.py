@@ -3664,6 +3664,32 @@ def test_main_fix_flag_reports_failed_fix(
     assert all(record.levelname == "DEBUG" for record in caplog.records)
 
 
+@pytest.mark.parametrize("move_above", [False, True])
+def test_main_refresh_preserves_declined_comment(
+    git_worktree: Path, capsys: pytest.CaptureFixture[str], move_above: bool
+) -> None:
+    filepath = git_worktree / "both.py"
+    unsafe = 'text = (\n    """first\nsecond"""\n)  # ' + "x" * 76 + "\n"
+    comment = "# " + ("y" * 82 if move_above else "safe")
+    safe = f"safe = str(\n    123\n)  {comment}\n"
+    if move_above:
+        filepath.write_text(safe + unsafe)
+        expected = f"safe = str(\n    {comment}\n    123\n)\n" + unsafe
+    else:
+        filepath.write_text(unsafe + safe)
+        expected = unsafe + f"safe = str(\n    123  {comment}\n)\n"
+
+    assert main([str(filepath), "--select", "misplaced-comment", "--fix"]) == 1
+
+    err = capsys.readouterr().err
+    assert filepath.read_text() == expected
+    assert err.count("[FIXED]") == 1
+    assert err.count("[FIX DECLINED]") == 1
+    assert f"both.py:{8 if move_above else 4}:" in err
+    assert "[FIXABLE]" not in err
+    assert "Run with --fix" not in err
+
+
 def test_main_fix_flag_reports_declined_fix_without_operational_hint(
     git_worktree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
