@@ -86,7 +86,7 @@ def _run_main(
 
 
 def test_this_repositorys_changelog_matches_its_package_version() -> None:
-    text = (_REPO_ROOT / "CHANGELOG.md").read_text().replace("<!-- ## Unreleased -->", "## [Unreleased]")
+    text = (_REPO_ROOT / "CHANGELOG.md").read_text()
     parsed = changelog.parse(text)
 
     assert parsed.latest.version == pre_commit_hooks.__version__

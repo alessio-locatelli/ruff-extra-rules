@@ -46,7 +46,7 @@ def _split_sections(text: str) -> list[_Section]:
     headings: list[re.Match[str]] = []
     bodies: list[list[str]] = []
     for line in text.splitlines():
-        heading = _HEADING.match(line)
+        heading = _HEADING.match("## [Unreleased]" if line == "<!-- ## Unreleased -->" else line)
         if heading is not None:
             headings.append(heading)
             bodies.append([])
