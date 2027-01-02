@@ -17,6 +17,9 @@ jobs:
   test:
     name: Test + Coverage
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      review_required: ${{ steps.compare.outputs.review_required }}
     environment: development
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -47,7 +50,13 @@ jobs:
           uv run pytest tests/performance --benchmark-only
           --benchmark-json=benchmark-results.json
 
-      - name: Review benchmark results
+      - name: Upload benchmark results
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: benchmark-results
+          path: benchmark-results.json
+
+      - id: compare
         run: uv run python -m benchmarks.regression benchmark-results.json benchmarks/baseline.json
 
       - name: Require baseline rationale
@@ -69,12 +78,6 @@ jobs:
           echo "A baseline update requires a Performance baseline rationale section in the pull request body."
           exit 1
 
-      - name: Upload benchmark results
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: benchmark-results
-          path: benchmark-results.json
-
       - name: Upload coverage to Codecov
         if: github.actor != 'dependabot[bot]'
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
@@ -82,3 +85,34 @@ jobs:
           fail_ci_if_error: true
           token: ${{ secrets.CODECOV_TOKEN }}
           verbose: true
+
+  benchmark-review:
+    name: Benchmark review
+    needs: test
+    if: needs.test.outputs.review_required != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      pull-requests: read # A rerun needs the edited PR description, which the event payload lacks.
+    steps:
+      - name: Require a review of flagged timings
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          REVIEW_REQUIRED: ${{ needs.test.outputs.review_required }}
+        run: |
+          if [[ "$REVIEW_REQUIRED" != true ]]; then
+            echo "::error::Missing benchmark comparison result."
+            exit 1
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            echo "::error::Benchmark threshold exceeded on main. Review the job summary and reproduce the flagged timings."
+            exit 1
+          fi
+          body=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '.body // ""')
+          pattern="^Performance review $HEAD_SHA:[[:blank:]]+[^[:space:]]"
+          if ! grep -Eq "$pattern" <<< "$body"; then
+            echo "::error::Review the benchmark summary. Add a line starting with 'Performance review $HEAD_SHA:' followed by your rationale to the PR body and rerun this job."
+            exit 1
+          fi
