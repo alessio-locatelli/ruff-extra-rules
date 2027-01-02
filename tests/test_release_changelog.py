@@ -28,8 +28,9 @@ def test_parse_reads_every_release_newest_first() -> None:
     assert parsed.releases[0].body == "### Changed\n\n- Something users can notice."
 
 
-def test_parse_keeps_the_unreleased_section_separate() -> None:
-    parsed = changelog.parse("# Changelog\n\n## [Unreleased]\n\n- Pending.\n\n## [0.1.0] - 2026-08-01\n\n- Shipped.\n")
+@pytest.mark.parametrize("heading", ["## [Unreleased]", "<!-- ## Unreleased -->"])
+def test_parse_keeps_the_unreleased_section_separate(heading: str) -> None:
+    parsed = changelog.parse(f"# Changelog\n\n{heading}\n\n- Pending.\n\n## [0.1.0] - 2026-08-01\n\n- Shipped.\n")
 
     assert parsed.unreleased == "- Pending."
     assert [release.version for release in parsed.releases] == ["0.1.0"]

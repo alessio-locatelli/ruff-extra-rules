@@ -1,7 +1,7 @@
 # Changelog
 
 <!--
-Keep the `## Unreleased` heading in an HTML comment while it has no entries. Remove the comment markers when adding the first eligible entry. When cutting a release, rename the populated heading to the version and date and insert a new commented-out `## Unreleased` heading above it.
+Keep the `## Unreleased` heading in an HTML comment while it has no entries. Replace it with `## [Unreleased]` when adding the first eligible entry. When cutting a release, rename the populated heading to the version and date and insert a new commented-out `## Unreleased` heading above it.
 -->
 
 <!-- ## Unreleased -->
