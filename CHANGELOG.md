@@ -4,7 +4,11 @@
 Keep the `## Unreleased` heading in an HTML comment while it has no entries. Remove the comment markers when adding the first eligible entry. When cutting a release, rename the populated heading to the version and date and insert a new commented-out `## Unreleased` heading above it.
 -->
 
-<!-- ## Unreleased -->
+## Unreleased
+
+### Changed
+
+- Hooks start faster when they can skip variable name suggestions or redundant type conversion analysis.
 
 ## [0.10.0] - 2027-01-02
 

@@ -19,7 +19,6 @@ from pre_commit_hooks.ast_checks._options import EnumOption
 from pre_commit_hooks.ast_checks.redundant_type_conversion.base import TyCheck
 
 from .analysis import RedundantConversion, decide_candidates
-from .candidates import find_candidates
 from .confidence import MUTABLE_CONSTRUCTORS, ConfidenceLevel, eligible_constructors, is_exact_match
 from .session import get_session
 
@@ -115,6 +114,8 @@ class RedundantTypeConversionCheck(TyCheck):
         return self._check(filepath, tree, source, collect_suppression_usage=True)
 
     def _check(self, filepath: Path, tree: ast.Module, source: str, *, collect_suppression_usage: bool) -> CheckResult:
+        from .candidates import find_candidates  # noqa: PLC0415 -- Skip candidate analysis imports outside TR6.
+
         candidates = find_candidates(tree, eligible_constructors(self._level))
         if not candidates:
             return CheckResult()

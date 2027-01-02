@@ -28,7 +28,6 @@ from ._references import (
     collect_scope_replacements,
     has_future_annotations_import,
 )
-from .meaningless_vars_suggestions import Confidence, plan_suggestions
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -262,6 +261,8 @@ class MeaninglessVarsCheck(BaseCheck):
 
         suppression_usages: list[SuppressionUsage] = []
         if visitor.violations:
+            from .meaningless_vars_suggestions import Confidence, plan_suggestions  # noqa: PLC0415 -- Skip suggestion analysis imports on clean files.
+
             if collect_suppression_usage:
                 ignored_lines, format_suppressed, comments = find_ignored_lines_and_pytriage_comments(
                     source, IGNORE_PATTERN
