@@ -149,14 +149,14 @@ def test_fix_write_failure_reports_failed_outcome(
         ),
         (
             "x = 1\nprint(x)\nprint(x)\n",
-            {
-                "pattern": "SINGLE_USE",
-                "assign_line": 1,
-                "var_name": "x",
-                "rhs_source": "1",
-                "use_line": None,
-                "use_col": None,
-            },
+            dict[str, object](
+                pattern="SINGLE_USE",
+                assign_line=1,
+                var_name="x",
+                rhs_source="1",
+                use_line=None,
+                use_col=None,
+            ),
         ),
         (
             "x = " + "a" * 40 + "\nresult = some_long_function_name(x, param1, param2)\n",
