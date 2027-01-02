@@ -101,14 +101,6 @@ class RedundantTypeConversionCheck(TyCheck):
     def error_code(self) -> str:
         return ERROR_CODE
 
-    @property
-    def cacheable(self) -> bool:
-        return False
-
-    @property
-    def tracks_direct_inputs(self) -> bool:
-        return True
-
     def get_prefilter_pattern(self) -> list[str] | None:
         from . import daemon  # noqa: PLC0415 -- Load daemon support only when checking its state.
 

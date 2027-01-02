@@ -269,7 +269,7 @@ class CheckOrchestrator:
             if check.check_id in self._unavailable_check_ids:
                 continue
             try:
-                if isinstance(check, TyCheck) and check.tracks_direct_inputs:
+                if isinstance(check, TyCheck):
                     if ty_files is None:
                         ty_files = check.reconcile_direct_inputs(direct_inputs)
                     extra_files = ty_files

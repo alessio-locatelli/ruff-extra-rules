@@ -26,7 +26,7 @@ def defaults() -> MappingProxyType[str, int]:
 
 TR13 recognizes literals, comprehensions, calls such as `dict(...)`, `tuple(...)`, `sorted(...)`, `MappingProxyType(...)`, `defaultdict(...)`, or `deque(...)`, and local variables assigned only those. It never reports generators, overloads, abstract methods, or methods of a `Protocol` or abstract base class.
 
-Run TR13 with `ruff-extra-rules-ty`. By default it uses syntax alone. With `inference = "ty"`, it can also recognize the same collection types in attributes, parameters and call results. For example, it reports `return text.split()` under `Sequence[str]` when `text` is a string. Inferred reports name the collection without prescribing type arguments.
+Run TR13 with `ruff-extra-rules-ty`. When syntax alone is inconclusive, TR13 asks `ty` to identify the same collection types in attributes, parameters and call results. For example, it reports `return text.split()` under `Sequence[str]` when `text` is a string. Inferred reports name the collection without prescribing type arguments.
 
 Changing an imported function’s return type can change a caller’s report. Run `prek run --all-files` to include callers the hook hasn’t seen.
 
@@ -39,7 +39,6 @@ Changing an imported function’s return type can change a caller’s report. Ru
 ```toml
 [tool.ruff-extra-rules.overly-broad-return-type]
 level = "aggressive"
-inference = "ty"
 ```
 
 TR13 is report-only. When the abstract type's type arguments carry over, the message gives the full replacement annotation, such as `list[int]` for `Sequence[int]`. When the returned value goes through a local variable, as in `out = []` … `return out`, the message names only the concrete type: a type checker may have given the variable a narrower element type than the annotation, so the right type arguments, and whether the variable needs an annotation too, are up to you.

@@ -71,7 +71,6 @@ def _abstract_names() -> dict[QualifiedName, AbstractType]:
 
 ABSTRACT_TYPES: Mapping[QualifiedName, AbstractType] = MappingProxyType(_abstract_names())
 
-PREFILTER_PATTERNS = tuple(sorted({abstract.name for abstract in _ABSTRACT_TYPES} - {"MutableSequence", "MutableSet"}))
 
 _SEQUENCE_SUPERTYPES = frozenset({"Iterable", "Collection", "Container", "Reversible", "Sized", "Sequence"})
 _SET_SUPERTYPES = frozenset({"Iterable", "Collection", "Container", "Sized", "Set"})

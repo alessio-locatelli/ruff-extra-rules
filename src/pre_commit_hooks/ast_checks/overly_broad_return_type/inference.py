@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from pre_commit_hooks.ast_checks.redundant_type_conversion.confidence import split_top_level
 from pre_commit_hooks.ast_checks.redundant_type_conversion.session import get_session
 
 from .catalog import CONSTRUCTORS
@@ -44,7 +45,7 @@ def infer_return(filepath: Path, source: str, statement: ast.Return) -> Concrete
             if not hover:
                 return None
             head, _, _ = hover.partition("[")
-            concrete = _TYPES.get(head) if "|" not in hover and "&" not in hover else None
+            concrete = _TYPES.get(head) if all(len(split_top_level(hover, op)) == 1 for op in ("|", "&")) else None
             if concrete:
                 module, kind = concrete.qualified_name
                 before = f"{prefix}{binding}; import builtins as {name}_b, {module} as {name}_m; return "

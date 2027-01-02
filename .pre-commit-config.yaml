@@ -106,7 +106,6 @@ repos:
           [
             "--redundant-type-conversion-level=aggressive",
             "--overly-broad-return-type-level=aggressive",
-            "--overly-broad-return-type-inference=ty",
           ]
 
   - repo: https://github.com/alessio-locatelli/ruff-extra-rules

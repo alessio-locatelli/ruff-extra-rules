@@ -8,7 +8,7 @@ import pytest
 
 from pre_commit_hooks.ast_checks._base import CheckResult, FixOutcome
 from pre_commit_hooks.ast_checks._cli import main
-from pre_commit_hooks.ast_checks.overly_broad_return_type import Inference, OverlyBroadReturnTypeCheck, inference
+from pre_commit_hooks.ast_checks.overly_broad_return_type import OverlyBroadReturnTypeCheck, inference
 from pre_commit_hooks.ast_checks.overly_broad_return_type.analysis import OverlyBroadReturnTypeLevel
 
 ABC_IMPORTS = "from collections.abc import Iterable, Mapping, MutableSequence, Sequence, Set, Sized\n"
@@ -20,6 +20,22 @@ def _check(source: str, level: OverlyBroadReturnTypeLevel = OverlyBroadReturnTyp
 
 def _advice(message: str) -> str:
     return message.split("; ", 1)[1].split(". Or add", 1)[0]
+
+
+@pytest.mark.parametrize(
+    ("annotation", "result_type", "expected"),
+    [
+        ("list[str | None]", "Sequence[str | None]", True),
+        ("list[tuple[str | None, int]]", "Sequence[tuple[str | None, int]]", True),
+        ("list[str] | tuple[str, ...]", "Sequence[str]", False),
+        ("list[str] | None", "Sequence[str] | None", False),
+    ],
+)
+def test_inference_distinguishes_element_and_collection_unions(
+    annotation: str, result_type: str, expected: bool
+) -> None:
+    source = ABC_IMPORTS + f"def names(items: {annotation}) -> {result_type}:\n    return items\n"
+    assert bool(_check(source)) is expected
 
 
 @pytest.mark.parametrize(
@@ -255,6 +271,20 @@ def _advice(message: str) -> str:
             ABC_IMPORTS + "\ndef pair() -> Sequence[int]:\n    try:\n        pass\n    finally:\n        return [1]\n",
             "use `list[int]`",
         ),
+        (
+            ABC_IMPORTS + "\ndef pair() -> Sequence[int]:\n    def inner() -> list[int]:\n        return [1]\n\n"
+            "    return inner()\n",
+            "use a `list` annotation",
+        ),
+        (
+            ABC_IMPORTS + "\ndef pair(items: list[int]) -> Sequence[int]:\n    items = list(items)\n    return items\n",
+            "use a `list` annotation",
+        ),
+        (
+            "import os\n" + ABC_IMPORTS + "\ndef pair() -> Sequence[str]:\n    return os.listdir()\n",
+            "use a `list` annotation",
+        ),
+        (ABC_IMPORTS + "\ndef pair(items: list[int]) -> Sequence[int]:\n    return items\n", "use a `list` annotation"),
     ],
 )
 def test_check_reports_a_wider_return_annotation(source: str, advice: str) -> None:
@@ -267,7 +297,6 @@ def test_check_reports_a_wider_return_annotation(source: str, advice: str) -> No
     "source",
     [
         ABC_IMPORTS + "\ndef pair() -> list[int]:\n    return [1]\n",
-        ABC_IMPORTS + "\ndef pair(items: list[int]) -> Sequence[int]:\n    return items\n",
         ABC_IMPORTS + "\ndef pair(flag: bool) -> Sequence[int]:\n    if flag:\n        return [1]\n    return (1,)\n",
         ABC_IMPORTS + "\ndef pair() -> Iterable[int]:\n    yield 1\n",
         ABC_IMPORTS + "\ndef pair() -> Mapping[str, int]:\n    return [1]\n",
@@ -318,7 +347,6 @@ def test_check_reports_a_wider_return_annotation(source: str, advice: str) -> No
         ABC_IMPORTS + "\ndef pair() -> Sequence[*Ts]:\n    return [1]\n",
         ABC_IMPORTS + "\ndef pair() -> Mapping[str, *Ts]:\n    return {}\n",
         ABC_IMPORTS + "\ndef pair(box: object) -> Sequence[int]:\n    return box.items\n",
-        "import os\n" + ABC_IMPORTS + "\ndef pair() -> Sequence[str]:\n    return os.listdir()\n",
         ABC_IMPORTS + "\ndef pair() -> Sequence[int]:\n    out, other = [], []\n    return out\n",
         ABC_IMPORTS + "\nclass Rebind:\n    global list\n    list = tuple\n\n"
         "def pair() -> Sequence[int]:\n    return list()\n",
@@ -329,7 +357,6 @@ def test_check_reports_a_wider_return_annotation(source: str, advice: str) -> No
         ABC_IMPORTS + "\ndef pair(rows: list[list[int]]) -> Sequence[int]:\n"
         "    for out in rows:\n        pass\n    return out\n",
         ABC_IMPORTS + "\ndef pair() -> Sequence[int]:\n    global out\n    out = []\n    return out\n",
-        ABC_IMPORTS + "\ndef pair(items: list[int]) -> Sequence[int]:\n    items = list(items)\n    return items\n",
         ABC_IMPORTS + "\ndef pair() -> Sequence[int]:\n    out: Sequence[int] = []\n    return out\n",
         ABC_IMPORTS + "\ndef pair() -> Sequence[int]:\n    out: Sequence[int]\n    out = []\n    return out\n",
         ABC_IMPORTS + "\ndef pair(other: object) -> Sequence[int]:\n    out = []\n    out *= other\n    return out\n",
@@ -341,8 +368,6 @@ def test_check_reports_a_wider_return_annotation(source: str, advice: str) -> No
         "        nonlocal out\n        out = ()\n\n    grow()\n    return out\n",
         ABC_IMPORTS + "\ndef pair() -> Sequence[int]:\n    out = []\n    del out\n    return out\n",
         ABC_IMPORTS + "\nout = []\n\ndef pair() -> Sequence[int]:\n    return out\n",
-        ABC_IMPORTS + "\ndef pair() -> Sequence[int]:\n    def inner() -> list[int]:\n        return [1]\n\n"
-        "    return inner()\n",
         "from collections.abc import Iterator\n\ndef pair() -> Iterator[int]:\n    return iter([1])\n",
         "from typing import Set\n\ndef pair() -> Set[int]:\n    return {1}\n",
         "from .abc import Sequence\n\ndef pair() -> Sequence[int]:\n    return [1]\n",
@@ -575,6 +600,7 @@ def test_cli_level_option_reaches_the_check(git_worktree: Path, capsys: pytest.C
     ("expression", "expected"),
     [
         ("text.split()", True),
+        ("text.strip().split()", True),
         ("local", True),
         ("merged", True),
         ("conflict", False),
@@ -613,7 +639,7 @@ class Registry:
     )
     path = tmp_path / "registry.py"
     path.write_text(source)
-    findings = OverlyBroadReturnTypeCheck(inference=Inference.TY).check(path, ast.parse(source), source)
+    findings = OverlyBroadReturnTypeCheck().check(path, ast.parse(source), source)
     assert bool(findings) is expected
     if expected:
         assert _advice(findings[0].message) == "use a `list` annotation"
@@ -628,7 +654,7 @@ def test_unconfirmed_type_restores_document(monkeypatch: pytest.MonkeyPatch, hov
     monkeypatch.setattr(inference, "get_session", lambda: session)
     source = ABC_IMPORTS + "def names(_tr13: str) -> Sequence[str]:\n    return _tr13.split()\n"
     path = Path("names.py")
-    assert not OverlyBroadReturnTypeCheck(inference=Inference.TY).check(path, ast.parse(source), source)
+    assert not OverlyBroadReturnTypeCheck().check(path, ast.parse(source), source)
     session.finalize.assert_called_once_with(path, source)
 
 
@@ -640,7 +666,6 @@ def test_both_ty_checks_audit_inferred_suppression(git_worktree: Path) -> None:
             [
                 "--isolated",
                 "--select=overly-broad-return-type,redundant-type-conversion,unused-pytriage",
-                "--overly-broad-return-type-inference=ty",
                 str(path),
             ]
         )
@@ -666,5 +691,13 @@ def test_inference_skips_decided_functions(monkeypatch: pytest.MonkeyPatch, body
     acquire = MagicMock()
     monkeypatch.setattr(inference, "get_session", acquire)
     source = ABC_IMPORTS + f"def names(text: str) -> Sequence[str]:\n    {body}\n"
-    OverlyBroadReturnTypeCheck(inference=Inference.TY).check(Path("names.py"), ast.parse(source), source)
+    OverlyBroadReturnTypeCheck().check(Path("names.py"), ast.parse(source), source)
+    acquire.assert_not_called()
+
+
+@pytest.mark.parametrize("expression", ["maybe.value", "maybe.build()"])
+def test_wildcard_attribute_skips_inference(monkeypatch: pytest.MonkeyPatch, expression: str) -> None:
+    acquire = MagicMock()
+    monkeypatch.setattr(inference, "get_session", acquire)
+    assert not _check(ABC_IMPORTS + f"from helpers import *\ndef names() -> Sequence[str]:\n    return {expression}\n")
     acquire.assert_not_called()
