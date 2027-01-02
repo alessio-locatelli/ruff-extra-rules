@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+from enum import Enum, auto
+from functools import partial
 from typing import TYPE_CHECKING, ClassVar
 
 from pre_commit_hooks.ast_checks._base import (
-    BaseCheck,
     CheckResult,
     FixOutcome,
     FixResult,
@@ -16,9 +17,11 @@ from pre_commit_hooks.ast_checks._base import (
     split_lines_like_ast,
 )
 from pre_commit_hooks.ast_checks._options import EnumOption
+from pre_commit_hooks.ast_checks.redundant_type_conversion.base import TyCheck
 
 from .analysis import Finding, OverlyBroadReturnTypeLevel, find_findings
 from .catalog import PREFILTER_PATTERNS
+from .inference import infer_return
 
 if TYPE_CHECKING:
     import ast
@@ -42,10 +45,21 @@ def _message(finding: Finding) -> str:
     )
 
 
-class OverlyBroadReturnTypeCheck(BaseCheck):
-    __slots__ = ("_level",)
+class Inference(Enum):
+    SYNTAX = auto()
+    TY = auto()
+
+
+class OverlyBroadReturnTypeCheck(TyCheck):
+    __slots__ = ("_inference", "_level")
 
     OPTIONS: ClassVar[tuple[CheckOption, ...]] = (
+        EnumOption(
+            name="inference",
+            values=Inference,
+            default=Inference.SYNTAX,
+            help="Use syntax alone (default) or ask ty about unresolved returns.",
+        ),
         EnumOption(
             name="level",
             values=OverlyBroadReturnTypeLevel,
@@ -58,7 +72,12 @@ class OverlyBroadReturnTypeCheck(BaseCheck):
         ),
     )
 
-    def __init__(self, level: OverlyBroadReturnTypeLevel = OverlyBroadReturnTypeLevel.CONSERVATIVE) -> None:
+    def __init__(
+        self,
+        level: OverlyBroadReturnTypeLevel = OverlyBroadReturnTypeLevel.CONSERVATIVE,
+        inference: Inference = Inference.SYNTAX,
+    ) -> None:
+        self._inference = inference
         self._level = level
 
     @property
@@ -69,11 +88,20 @@ class OverlyBroadReturnTypeCheck(BaseCheck):
     def error_code(self) -> str:
         return ERROR_CODE
 
-    def get_prefilter_pattern(self) -> list[str] | None:
-        return list(PREFILTER_PATTERNS)
+    @property
+    def cacheable(self) -> bool:
+        return self._inference is Inference.SYNTAX
 
-    def check(self, _filepath: Path, tree: ast.Module, source: str) -> CheckResult:
-        findings = find_findings(tree, self._level)
+    @property
+    def tracks_direct_inputs(self) -> bool:
+        return not self.cacheable
+
+    def get_prefilter_pattern(self) -> list[str] | None:
+        return list(PREFILTER_PATTERNS) if self.cacheable else None
+
+    def check(self, filepath: Path, tree: ast.Module, source: str) -> CheckResult:
+        infer = None if self.cacheable else partial(infer_return, filepath, source)
+        findings = find_findings(tree, self._level, infer)
         if not findings:
             return CheckResult()
         ignored_lines, format_suppressed, comments = find_ignored_lines_and_pytriage_comments(source, IGNORE_PATTERN)

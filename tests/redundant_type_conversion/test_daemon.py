@@ -19,6 +19,7 @@ import pre_commit_hooks.ast_checks.redundant_type_conversion.daemon as daemon_mo
 import pre_commit_hooks.ast_checks.redundant_type_conversion.session as session_module
 from pre_commit_hooks._lsp import LSPError
 from pre_commit_hooks.ast_checks._base import CheckUnavailableError
+from pre_commit_hooks.ast_checks.overly_broad_return_type import Inference, OverlyBroadReturnTypeCheck
 from pre_commit_hooks.ast_checks.redundant_type_conversion import RedundantTypeConversionCheck
 from pre_commit_hooks.ast_checks.redundant_type_conversion.confidence import ConfidenceLevel
 from pre_commit_hooks.ast_checks.redundant_type_conversion.daemon import (
@@ -1516,6 +1517,24 @@ class TestRealDaemonEndToEnd:
         connect(tmp_path).close()
 
         assert len(spawn_calls) == 1
+
+    def test_inferred_returns_follow_callee_changes(self, tmp_path: Path) -> None:
+        callee = tmp_path / "callee.py"
+        caller = tmp_path / "caller.py"
+        source = (
+            "from collections.abc import Sequence\nfrom callee import load\n"
+            "def names() -> Sequence[str]:\n    return load()\n"
+        )
+        caller.write_text(source)
+        check = OverlyBroadReturnTypeCheck(inference=Inference.TY)
+        tree = ast.parse(source)
+        for annotation, expected in (("Sequence", 0), ("list", 1), ("Sequence", 0)):
+            dependency = f"from collections.abc import Sequence\ndef load() -> {annotation}[str]:\n    return []\n"
+            callee.write_text(dependency)
+            check.record_direct_input(callee, dependency)
+            check.reconcile_direct_inputs([callee])
+            assert len(check.check(caller, tree, source)) == expected
+            assert len(check.check(caller, tree, source)) == expected
 
     def test_daemon_flags_a_caller_after_a_later_run_only_touches_the_callee(self, tmp_path: Path) -> None:
         callee = tmp_path / "callee.py"

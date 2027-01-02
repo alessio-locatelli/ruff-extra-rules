@@ -5,8 +5,8 @@
   language: python
   types: [python]
 - id: ruff-extra-rules-ty
-  name: Extra Python rule checks (redundant-type-conversion, redundant-dict-get)
-  description: Flags redundant type conversions and redundant dict.get() calls. Requires ty on PATH.
+  name: Extra Python rule checks (redundant-type-conversion, redundant-dict-get, overly-broad-return-type)
+  description: Flags redundant type conversions, redundant dict.get() calls and overly broad return types. Requires ty on PATH.
   entry: python -m pre_commit_hooks.ruff_extra_rules_ty
   language: python
   types: [python]

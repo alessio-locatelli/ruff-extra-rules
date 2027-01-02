@@ -25,9 +25,12 @@ from .catalog import (
 from .names import FunctionNode, NameResolver, Scope, function_arguments, type_parameter_names
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
 
     from .catalog import QualifiedName
+
+
+type Infer = Callable[[ast.Return], ConcreteType | None]
 
 
 class OverlyBroadReturnTypeLevel(Enum):
@@ -101,10 +104,10 @@ _DISPLAY_TYPES: dict[type[ast.expr], ConcreteType] = {
 }
 
 
-def find_findings(tree: ast.Module, level: OverlyBroadReturnTypeLevel) -> list[Finding]:
+def find_findings(tree: ast.Module, level: OverlyBroadReturnTypeLevel, infer: Infer | None = None) -> list[Finding]:
     if not _mentions_abstract_return(tree):
         return []
-    return _Analyzer(tree, level).findings()
+    return _Analyzer(tree, level, infer).findings()
 
 
 def _mentions_abstract_return(tree: ast.Module) -> bool:
@@ -263,6 +266,7 @@ class _Analyzer:
     __slots__ = (
         "_bases",
         "_binding_names",
+        "_infer",
         "_last_hierarchy",
         "_level",
         "_pending_variables",
@@ -274,7 +278,8 @@ class _Analyzer:
         "_variants",
     )
 
-    def __init__(self, tree: ast.Module, level: OverlyBroadReturnTypeLevel) -> None:
+    def __init__(self, tree: ast.Module, level: OverlyBroadReturnTypeLevel, infer: Infer | None = None) -> None:
+        self._infer = infer
         self._level = level
         self._resolver = NameResolver(tree)
         self._sites: dict[ast.AST, dict[str, list[_Site]]] = {}
@@ -315,6 +320,7 @@ class _Analyzer:
         if returns is None:
             return None
         returns_none = not _always_exits(node.body)
+        missing: list[ast.Return] = []
         concretes: list[ConcreteType] = []
         for statement in returns:
             if statement.value is None or _is_none(statement.value):
@@ -322,13 +328,30 @@ class _Analyzer:
                 continue
             concrete = self._prove(statement.value, scope)
             if concrete is None:
+                if self._infer is None or not self._can_infer(statement.value, node, scope):
+                    return None
+                missing.append(statement)
+            else:
+                concretes.append(concrete)
+        if returns_none and not allows_none:
+            return None
+        if concretes and (
+            any(other is not concretes[0] for other in concretes) or abstract.name not in concretes[0].supertypes
+        ):
+            return None
+        for expression in missing:
+            assert self._infer is not None
+            inferred = self._infer(expression)
+            if (
+                inferred is None
+                or abstract.name not in inferred.supertypes
+                or (concretes and inferred is not concretes[0])
+            ):
                 return None
-            concretes.append(concrete)
-        if not concretes or (returns_none and not allows_none):
+            concretes.append(inferred)
+        if not concretes:
             return None
         concrete = concretes[0]
-        if any(other is not concrete for other in concretes) or abstract.name not in concrete.supertypes:
-            return None
         return self._finding(
             _Candidate(
                 function=node,
@@ -336,9 +359,8 @@ class _Analyzer:
                 abstract=abstract,
                 concrete=concrete,
                 returns_none=returns_none,
-                through_variable=next(
-                    _returned_names([statement.value for statement in returns if statement.value]), None
-                )
+                through_variable=bool(missing)
+                or next(_returned_names([statement.value for statement in returns if statement.value]), None)
                 is not None,
             )
         )
@@ -558,6 +580,29 @@ class _Analyzer:
             if any(isinstance(argument, ast.Starred) for argument in arguments):
                 return None
         return abstract
+
+    def _can_infer(self, value: ast.expr, node: FunctionNode, scope: Scope) -> bool:
+        if isinstance(value, ast.Name):
+            sites = self._local_sites(node).get(value.id, [])
+            if not sites:
+                return any(argument.arg == value.id for argument in function_arguments(node))
+            alternatives = [site.value for site in sites if site.kind == "assign" and site.value is not None]
+            if len(alternatives) != len(sites):
+                return False
+        elif isinstance(value, ast.IfExp):
+            alternatives = [value.body, value.orelse]
+        else:
+            alternatives = [value]
+        known: set[ConcreteType] = set()
+        unresolved = False
+        for alternative in alternatives:
+            if concrete := self._prove(alternative, scope):
+                known.add(concrete)
+            elif isinstance(alternative, ast.Attribute | ast.Call | ast.Subscript | ast.Await | ast.BinOp):
+                unresolved = True
+            else:
+                return False
+        return unresolved and len(known) <= 1
 
     def _prove(self, node: ast.expr, scope: Scope) -> ConcreteType | None:
         display_type = _DISPLAY_TYPES.get(type(node))

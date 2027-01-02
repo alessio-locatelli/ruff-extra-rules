@@ -3,7 +3,13 @@ from __future__ import annotations
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
-from . import ALL_CHECKS, RedundantDictGetCheck, RedundantTypeConversionCheck, UnusedPytriageCheck
+from . import (
+    ALL_CHECKS,
+    OverlyBroadReturnTypeCheck,
+    RedundantDictGetCheck,
+    RedundantTypeConversionCheck,
+    UnusedPytriageCheck,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -13,7 +19,7 @@ if TYPE_CHECKING:
 MAIN_HOOK_ID = "ruff-extra-rules"
 TY_HOOK_ID = "ruff-extra-rules-ty"
 
-_TY_HOOK_ONLY_CHECKS = frozenset({RedundantDictGetCheck, RedundantTypeConversionCheck})
+_TY_HOOK_ONLY_CHECKS = frozenset({OverlyBroadReturnTypeCheck, RedundantDictGetCheck, RedundantTypeConversionCheck})
 
 HOOK_CHECKS: Mapping[str, tuple[type[ASTCheck], ...]] = MappingProxyType(
     {

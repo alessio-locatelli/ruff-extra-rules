@@ -53,12 +53,12 @@ repos:
     rev: <tag> # pin a release tag; see the CHANGELOG for what each one changes
     hooks:
       - id: ruff-extra-rules
-      - id: ruff-extra-rules-ty # optional: adds redundant-type-conversion (TR6) and redundant-dict-get (TR9), see below
+      - id: ruff-extra-rules-ty # optional: adds TR6, TR9 and TR13, see below
 ```
 
-`ruff-extra-rules-ty` runs [redundant-type-conversion](docs/rules/redundant-type-conversion.md) and [redundant-dict-get](docs/rules/redundant-dict-get.md). When `unused-pytriage` is enabled through `extend-select`, it also audits TR6 and TR9 suppressions. The hook is optional and requires [`ty`](https://github.com/astral-sh/ty) on `PATH`.
+`ruff-extra-rules-ty` runs [redundant-type-conversion](docs/rules/redundant-type-conversion.md), [redundant-dict-get](docs/rules/redundant-dict-get.md) and [overly-broad-return-type](docs/rules/overly-broad-return-type.md). When `unused-pytriage` is enabled through `extend-select`, it also audits TR6, TR9 and TR13 suppressions. The hook is optional and requires [`ty`](https://github.com/astral-sh/ty) on `PATH`.
 
-`ruff-extra-rules` always excludes `redundant-type-conversion` and `redundant-dict-get`; `ruff-extra-rules-ty` owns those checks and the shared `unused-pytriage` audit. Both read the same configuration and accept the same options; a check one hook can't run is simply left out rather than rejected, so a single configuration works for both. To catch settings that no hook you run will apply, list your hooks in `hooks` (see below).
+`ruff-extra-rules` excludes TR6, TR9 and TR13; `ruff-extra-rules-ty` owns those checks and the shared `unused-pytriage` audit. Both read the same configuration and accept the same options; a check one hook can't run is simply left out rather than rejected, so a single configuration works for both. To catch settings that no hook you run will apply, list your hooks in `hooks` (see below).
 
 Run `check-ast` and `ruff-check` in the same `.pre-commit-config.yaml` — syntax errors are their job, not this tool's; see the [FAQ](docs/faq.md#does-this-catch-syntax-errors).
 
